@@ -31,7 +31,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { AnnotationDeleteConfirmation } from "@/components/molecules/annotation-delete-confirmation";
+import { AnnotationConfirmation } from "@/components/molecules/annotation-confirmation";
 import { CollapsiblePanel } from "@/components/molecules/collapsible-panel";
 import { PhotoZoomControls } from "@/components/molecules/photo-zoom-controls";
 import {
@@ -42,8 +42,29 @@ import {
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { adjustRectangleForKey } from "@/lib/annotation-keyboard";
 import { logger } from "@/lib/logger";
-import type { PhotoDraftStatus } from "@/lib/photo-drafts";
-import { savePhotoAnnotations } from "@/lib/photo-drafts";
+import {
+	PHOTO_DRAFT_STATUS,
+	type PhotoDraftStatus,
+	savePhotoAnnotations,
+} from "@/lib/photo-drafts";
+
+const draftStatusPresentation: Record<
+	PhotoDraftStatus,
+	{ message: string; className: string }
+> = {
+	saving: {
+		message: "Saving changes…",
+		className: "text-neutral-dark",
+	},
+	saved: {
+		message: "Changes saved for this session.",
+		className: "text-neutral-dark",
+	},
+	error: {
+		message: "Changes could not be saved on this tab.",
+		className: "text-error",
+	},
+};
 
 const AnnotationLabelForm = ({
 	annotation,
@@ -69,7 +90,11 @@ const AnnotationLabelForm = ({
 	};
 	const deleteAnnotation = async () => {
 		if (body?.value?.trim()) {
-			const confirmed = await AnnotationDeleteConfirmation.call({});
+			const confirmed = await AnnotationConfirmation.call({
+				title: "Delete annotation?",
+				description: "This can’t be undone.",
+				confirmLabel: "Delete",
+			});
 			if (!confirmed) return;
 		}
 
@@ -243,7 +268,11 @@ const AnnotationList = ({
 		label: string | undefined,
 	) => {
 		if (label) {
-			const confirmed = await AnnotationDeleteConfirmation.call({});
+			const confirmed = await AnnotationConfirmation.call({
+				title: "Delete annotation?",
+				description: "This can’t be undone.",
+				confirmLabel: "Delete",
+			});
 			if (!confirmed) return;
 		}
 
@@ -321,13 +350,9 @@ const AnnotationList = ({
 			>
 				<p
 					aria-live="polite"
-					className={`m-0 px-4 pb-3 text-tiny ${draftStatus === "error" ? "text-error" : "text-neutral-dark"}`}
+					className={`m-0 px-4 pb-3 text-tiny ${draftStatusPresentation[draftStatus].className}`}
 				>
-					{draftStatus === "saving"
-						? "Saving changes…"
-						: draftStatus === "error"
-							? "Changes could not be saved on this tab."
-							: "Changes saved for this session."}
+					{draftStatusPresentation[draftStatus].message}
 				</p>
 				{annotations.length === 0 ? (
 					<div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto px-6 py-6 text-center">
@@ -417,8 +442,11 @@ const AnnotationList = ({
 											type="button"
 											onClick={async () => {
 												if (label) {
-													const confirmed =
-														await AnnotationDeleteConfirmation.call({});
+													const confirmed = await AnnotationConfirmation.call({
+														title: "Delete annotation?",
+														description: "This can’t be undone.",
+														confirmLabel: "Delete",
+													});
 													if (!confirmed) return;
 												}
 
@@ -526,15 +554,15 @@ const AnnotationDraftSync = ({
 			if (timer.current) clearTimeout(timer.current);
 			timer.current = null;
 			void savePhotoAnnotations(draftId, annotator.getAnnotations())
-				.then(() => setDraftStatus("saved"))
+				.then(() => setDraftStatus(PHOTO_DRAFT_STATUS.saved))
 				.catch((error: unknown) => {
 					logger.error("Could not save photo annotations", error);
-					setDraftStatus("error");
+					setDraftStatus(PHOTO_DRAFT_STATUS.error);
 				});
 		};
 		const scheduleSave = () => {
 			if (timer.current) clearTimeout(timer.current);
-			setDraftStatus("saving");
+			setDraftStatus(PHOTO_DRAFT_STATUS.saving);
 			timer.current = setTimeout(save, 250);
 		};
 
@@ -884,7 +912,7 @@ const ImageAnnotationEditor = ({
 								resize
 							</span>
 							<span className="hidden lg:inline">
-								Select a box to move or resize · Drag empty space to draw
+								Click a box to move or resize · Drag empty space to draw
 							</span>
 						</p>
 					</div>

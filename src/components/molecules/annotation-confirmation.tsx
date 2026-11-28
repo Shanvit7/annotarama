@@ -3,11 +3,18 @@ import { AlertDialog } from "radix-ui";
 import { useRef } from "react";
 import { createCallable, type PropsWithCall } from "react-call";
 
-type AnnotationDeleteConfirmationProps = Record<string, never>;
+type AnnotationConfirmationProps = {
+	title: string;
+	description: string;
+	confirmLabel: string;
+};
 
-const AnnotationDeleteDialog = ({
+const AnnotationConfirmationDialog = ({
 	call,
-}: PropsWithCall<AnnotationDeleteConfirmationProps, boolean, unknown>) => {
+	title,
+	description,
+	confirmLabel,
+}: PropsWithCall<AnnotationConfirmationProps, boolean, unknown>) => {
 	const confirmed = useRef(false);
 
 	return (
@@ -21,7 +28,7 @@ const AnnotationDeleteDialog = ({
 				<AlertDialog.Overlay className="fixed inset-0 z-50 bg-secondary/40" />
 				<AlertDialog.Content
 					onCloseAutoFocus={(event) => {
-						// The caller focuses the surviving row after deletion.
+						// The caller moves focus to the surviving row after success.
 						if (confirmed.current) event.preventDefault();
 					}}
 					className="fixed left-1/2 top-1/2 z-50 w-[min(20rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-3 text-secondary shadow-lg outline-none"
@@ -33,10 +40,10 @@ const AnnotationDeleteDialog = ({
 						/>
 						<div>
 							<AlertDialog.Title className="m-0 text-base font-semibold tracking-[-0.02em]">
-								Delete annotation?
+								{title}
 							</AlertDialog.Title>
 							<AlertDialog.Description className="mt-0.5 text-xs leading-4 text-neutral-dark">
-								This can’t be undone.
+								{description}
 							</AlertDialog.Description>
 						</div>
 					</div>
@@ -58,7 +65,7 @@ const AnnotationDeleteDialog = ({
 								}}
 								className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-md bg-error px-3 text-sm font-medium text-surface transition-colors hover:bg-error/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 							>
-								Delete
+								{confirmLabel}
 							</button>
 						</AlertDialog.Action>
 					</div>
@@ -68,7 +75,7 @@ const AnnotationDeleteDialog = ({
 	);
 };
 
-export const AnnotationDeleteConfirmation = createCallable<
-	AnnotationDeleteConfirmationProps,
+export const AnnotationConfirmation = createCallable<
+	AnnotationConfirmationProps,
 	boolean
->(AnnotationDeleteDialog);
+>(AnnotationConfirmationDialog);

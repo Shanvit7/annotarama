@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AnnotateRouteImport } from './routes/annotate'
 import { Route as CaptureRouteImport } from './routes/capture'
+import { Route as TestingErrorRouteImport } from './routes/testing-error'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,44 @@ const CaptureRoute = CaptureRouteImport.update({
   path: '/capture',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TestingErrorRoute = TestingErrorRouteImport.update({
+  id: '/testing-error',
+  path: '/testing-error',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/annotate': typeof AnnotateRoute
   '/capture': typeof CaptureRoute
+  '/testing-error': typeof TestingErrorRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/annotate': typeof AnnotateRoute
   '/capture': typeof CaptureRoute
+  '/testing-error': typeof TestingErrorRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/annotate': typeof AnnotateRoute
   '/capture': typeof CaptureRoute
+  '/testing-error': typeof TestingErrorRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/annotate' | '/capture'
+  fullPaths: '/' | '/annotate' | '/capture' | '/testing-error'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/annotate' | '/capture'
-  id: '__root__' | '/' | '/annotate' | '/capture'
+  to: '/' | '/annotate' | '/capture' | '/testing-error'
+  id: '__root__' | '/' | '/annotate' | '/capture' | '/testing-error'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AnnotateRoute: typeof AnnotateRoute
   CaptureRoute: typeof CaptureRoute
+  TestingErrorRoute: typeof TestingErrorRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +92,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CaptureRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/testing-error': {
+      id: '/testing-error'
+      path: '/testing-error'
+      fullPath: '/testing-error'
+      preLoaderRoute: typeof TestingErrorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +106,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AnnotateRoute: AnnotateRoute,
   CaptureRoute: CaptureRoute,
+  TestingErrorRoute: TestingErrorRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

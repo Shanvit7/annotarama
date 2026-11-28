@@ -1,27 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logger } from "../lib/logger.ts";
 
-export type CameraStatus =
-	| "idle"
-	| "requesting"
-	| "live"
-	| "capturing"
-	| "captured"
-	| "error";
+export const CAMERA_STATUS = {
+	idle: "idle",
+	requesting: "requesting",
+	live: "live",
+	capturing: "capturing",
+	captured: "captured",
+	error: "error",
+} as const;
+export type CameraStatus = (typeof CAMERA_STATUS)[keyof typeof CAMERA_STATUS];
 
+const CAMERA_ERROR_CODE = {
+	unsupported: "unsupported",
+	permissionDenied: "permission-denied",
+	cameraNotFound: "camera-not-found",
+	cameraInUse: "camera-in-use",
+	constraintsUnsupported: "constraints-unsupported",
+	previewFailed: "preview-failed",
+	captureNotReady: "capture-not-ready",
+	captureUnsupported: "capture-unsupported",
+	captureFailed: "capture-failed",
+	torchUnsupported: "torch-unsupported",
+	torchFailed: "torch-failed",
+	unknown: "unknown",
+} as const;
 type CameraErrorCode =
-	| "unsupported"
-	| "permission-denied"
-	| "camera-not-found"
-	| "camera-in-use"
-	| "constraints-unsupported"
-	| "preview-failed"
-	| "capture-not-ready"
-	| "capture-unsupported"
-	| "capture-failed"
-	| "torch-unsupported"
-	| "torch-failed"
-	| "unknown";
+	(typeof CAMERA_ERROR_CODE)[keyof typeof CAMERA_ERROR_CODE];
 
 export type CameraError = {
 	code: CameraErrorCode;
@@ -115,7 +120,7 @@ const encodeFrameToJpeg = async (
 		return {
 			photo: null,
 			error: {
-				code: "capture-unsupported",
+				code: CAMERA_ERROR_CODE.captureUnsupported,
 				message:
 					"This browser cannot save photos. Try Chrome, Edge, or Safari, or update this browser.",
 			},
@@ -129,7 +134,7 @@ const encodeFrameToJpeg = async (
 		return {
 			photo: null,
 			error: {
-				code: "capture-failed",
+				code: CAMERA_ERROR_CODE.captureFailed,
 				message:
 					"The photo could not be read from the camera. Check that other apps are not using it, then try again.",
 			},
@@ -151,7 +156,7 @@ const encodeFrameToJpeg = async (
 		return {
 			photo: null,
 			error: {
-				code: "capture-failed",
+				code: CAMERA_ERROR_CODE.captureFailed,
 				message:
 					"The photo could not be saved. Free up some device memory, then try again.",
 			},
@@ -166,29 +171,29 @@ export const mapCameraError = (error: unknown): CameraError => {
 		case "NotAllowedError":
 		case "SecurityError":
 			return {
-				code: "permission-denied",
+				code: CAMERA_ERROR_CODE.permissionDenied,
 				message:
 					"Allow camera access in your browser settings, then try again.",
 			};
 		case "NotFoundError":
 			return {
-				code: "camera-not-found",
+				code: CAMERA_ERROR_CODE.cameraNotFound,
 				message: "No camera was found. Connect a camera and try again.",
 			};
 		case "NotReadableError":
 			return {
-				code: "camera-in-use",
+				code: CAMERA_ERROR_CODE.cameraInUse,
 				message:
 					"The camera is unavailable. Close other apps using it, then try again.",
 			};
 		case "OverconstrainedError":
 			return {
-				code: "constraints-unsupported",
+				code: CAMERA_ERROR_CODE.constraintsUnsupported,
 				message: "This camera cannot use the requested settings. Try again.",
 			};
 		default:
 			return {
-				code: "unknown",
+				code: CAMERA_ERROR_CODE.unknown,
 				message:
 					"Camera could not be started. Check your browser settings and try again.",
 			};
@@ -210,7 +215,7 @@ export const useCamera = () => {
 	const photoRef = useRef<CapturedPhoto | null>(null);
 	const requestIdRef = useRef(0);
 	const torchRequestRef = useRef(0);
-	const [status, setStatus] = useState<CameraStatus>("idle");
+	const [status, setStatus] = useState<CameraStatus>(CAMERA_STATUS.idle);
 	const [error, setError] = useState<CameraError | null>(null);
 	const [photo, setPhoto] = useState<CapturedPhoto | null>(null);
 	const [torchSupported, setTorchSupported] = useState(false);
@@ -245,7 +250,7 @@ export const useCamera = () => {
 		setTorchEnabled(false);
 		setResolution(null);
 		setError(null);
-		setStatus(photoRef.current ? "captured" : "idle");
+		setStatus(photoRef.current ? CAMERA_STATUS.captured : CAMERA_STATUS.idle);
 	}, [releaseStream]);
 
 	const startCamera = useCallback(
@@ -259,7 +264,7 @@ export const useCamera = () => {
 			setTorchEnabled(false);
 			setResolution(null);
 			setError(null);
-			setStatus("requesting");
+			setStatus(CAMERA_STATUS.requesting);
 
 			if (
 				typeof navigator === "undefined" ||
@@ -271,7 +276,7 @@ export const useCamera = () => {
 						"Camera access is unavailable here. Use a supported browser on HTTPS or localhost.",
 					),
 				);
-				setStatus("error");
+				setStatus(CAMERA_STATUS.error);
 				return;
 			}
 
@@ -291,7 +296,7 @@ export const useCamera = () => {
 				if (requestId !== requestIdRef.current) return;
 				logger.warn("Camera access failed", cameraError);
 				setError(mapCameraError(cameraError));
-				setStatus("error");
+				setStatus(CAMERA_STATUS.error);
 				return;
 			}
 
@@ -310,7 +315,7 @@ export const useCamera = () => {
 						"Camera preview could not be started. Try again.",
 					),
 				);
-				setStatus("error");
+				setStatus(CAMERA_STATUS.error);
 				return;
 			}
 
@@ -327,7 +332,7 @@ export const useCamera = () => {
 						"The camera was interrupted. Start it again to continue.",
 					),
 				);
-				setStatus("error");
+				setStatus(CAMERA_STATUS.error);
 			};
 			track.onended = onTrackEnded;
 			trackEndedRef.current = track;
@@ -347,7 +352,7 @@ export const useCamera = () => {
 						"Camera preview could not be started. Try again.",
 					),
 				);
-				setStatus("error");
+				setStatus(CAMERA_STATUS.error);
 				return;
 			}
 
@@ -373,7 +378,7 @@ export const useCamera = () => {
 			}
 
 			// Go live before the slow device enumeration so preview + quality start immediately.
-			setStatus("live");
+			setStatus(CAMERA_STATUS.live);
 
 			try {
 				const cameras = await navigator.mediaDevices.enumerateDevices();
@@ -407,7 +412,7 @@ export const useCamera = () => {
 			photoRef.current = restoredPhoto;
 			setPhoto(restoredPhoto);
 			setError(null);
-			setStatus("captured");
+			setStatus(CAMERA_STATUS.captured);
 		},
 		[releaseStream],
 	);
@@ -428,7 +433,7 @@ export const useCamera = () => {
 			return null;
 		}
 
-		setStatus("capturing");
+		setStatus(CAMERA_STATUS.capturing);
 
 		try {
 			const nativeAttempt = await captureNativePhoto(track);
@@ -451,7 +456,7 @@ export const useCamera = () => {
 							"This browser cannot save photos. Try a different browser or device.",
 						),
 				);
-				setStatus("live");
+				setStatus(CAMERA_STATUS.live);
 				return null;
 			}
 
@@ -462,7 +467,7 @@ export const useCamera = () => {
 			setTorchSupported(false);
 			setTorchEnabled(false);
 			setError(null);
-			setStatus("captured");
+			setStatus(CAMERA_STATUS.captured);
 			return capturedPhoto;
 		} catch (captureError) {
 			logger.error("Photo capture failed", captureError);
@@ -472,7 +477,7 @@ export const useCamera = () => {
 					"Photo could not be captured. Try again.",
 				),
 			);
-			setStatus("live");
+			setStatus(CAMERA_STATUS.live);
 			return null;
 		}
 	}, [releaseStream]);

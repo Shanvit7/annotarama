@@ -2,7 +2,7 @@ import betterlytics from "@betterlytics/tracker";
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
 import { useEffect } from "react";
-import { AnnotationDeleteConfirmation } from "@/components/molecules/annotation-delete-confirmation";
+import { AnnotationConfirmation } from "@/components/molecules/annotation-confirmation";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
 	APP_FAVICON_URL,
@@ -30,6 +30,7 @@ const RootDocument = ({ children }: { children: React.ReactNode }) => {
 		betterlytics.init("shanvit7-mwzbnwag", {
 			trackErrors: true,
 			trackConsoleErrors: true,
+			enableWebVitals: true,
 		});
 	}, []);
 
@@ -45,7 +46,7 @@ const RootDocument = ({ children }: { children: React.ReactNode }) => {
 				<TooltipProvider delayDuration={300}>
 					<PhotoDraftCleanup />
 					{children}
-					<AnnotationDeleteConfirmation />
+					<AnnotationConfirmation />
 					<Toaster position="top-center" theme="light" />
 				</TooltipProvider>
 				<Scripts />

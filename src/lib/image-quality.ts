@@ -1,11 +1,27 @@
-export type QualityStatus = "good" | "warning" | "poor" | "unknown";
+export const QUALITY_STATUS = {
+	good: "good",
+	warning: "warning",
+	poor: "poor",
+	unknown: "unknown",
+} as const;
+export type QualityStatus =
+	(typeof QUALITY_STATUS)[keyof typeof QUALITY_STATUS];
+
+const LIGHTING_DIRECTION = {
+	dark: "dark",
+	bright: "bright",
+	mixed: "mixed",
+	balanced: "balanced",
+	unknown: "unknown",
+} as const;
+export type LightingDirection =
+	(typeof LIGHTING_DIRECTION)[keyof typeof LIGHTING_DIRECTION];
 export type PhotoAssessment = {
 	resolution: QualityStatus;
 	fileSize: QualityStatus;
 	overall: QualityStatus;
 	advice: string | null;
 };
-type LightingDirection = "dark" | "bright" | "mixed" | "balanced" | "unknown";
 export type PixelMetrics = {
 	meanLuma: number;
 	darkFraction: number;
@@ -25,14 +41,14 @@ export type LiveQuality = QualityChecks & {
 };
 
 export const unknownChecks: QualityChecks = {
-	focus: "unknown",
-	lighting: "unknown",
-	stability: "unknown",
-	lightingDirection: "unknown",
+	focus: QUALITY_STATUS.unknown,
+	lighting: QUALITY_STATUS.unknown,
+	stability: QUALITY_STATUS.unknown,
+	lightingDirection: LIGHTING_DIRECTION.unknown,
 };
 export const unknownQuality: LiveQuality = {
 	...unknownChecks,
-	overall: "unknown",
+	overall: QUALITY_STATUS.unknown,
 	preview: null,
 	unavailable: false,
 };
@@ -133,29 +149,35 @@ export const assessPhoto = ({
 		bytes < 0
 	) {
 		return {
-			resolution: "unknown",
-			fileSize: "unknown",
-			overall: "unknown",
+			resolution: QUALITY_STATUS.unknown,
+			fileSize: QUALITY_STATUS.unknown,
+			overall: QUALITY_STATUS.unknown,
 			advice: "Photo details could not be checked.",
 		};
 	}
 
 	const megapixels = (width * height) / 1_000_000;
 	const resolution =
-		megapixels < 1 ? "poor" : megapixels < 2 ? "warning" : "good";
-	const fileSize = bytes < 100_000 ? "warning" : "good";
+		megapixels < 1
+			? QUALITY_STATUS.poor
+			: megapixels < 2
+				? QUALITY_STATUS.warning
+				: QUALITY_STATUS.good;
+	const fileSize =
+		bytes < 100_000 ? QUALITY_STATUS.warning : QUALITY_STATUS.good;
 	const overall =
-		resolution === "poor"
-			? "poor"
-			: resolution === "warning" || fileSize === "warning"
-				? "warning"
-				: "good";
+		resolution === QUALITY_STATUS.poor
+			? QUALITY_STATUS.poor
+			: resolution === QUALITY_STATUS.warning ||
+					fileSize === QUALITY_STATUS.warning
+				? QUALITY_STATUS.warning
+				: QUALITY_STATUS.good;
 	const advice =
-		resolution === "poor"
+		resolution === QUALITY_STATUS.poor
 			? "Low resolution — use a higher-resolution camera for more detail."
-			: resolution === "warning"
+			: resolution === QUALITY_STATUS.warning
 				? "Resolution is limited — retake if you need fine detail."
-				: fileSize === "warning"
+				: fileSize === QUALITY_STATUS.warning
 					? "File is unusually small — check image detail before annotating."
 					: null;
 
@@ -164,10 +186,10 @@ export const assessPhoto = ({
 
 export const overallStatus = (checks: QualityChecks): QualityStatus => {
 	const statuses = [checks.focus, checks.lighting, checks.stability];
-	if (statuses.includes("poor")) return "poor";
-	if (statuses.includes("warning")) return "warning";
-	if (statuses.includes("unknown")) return "unknown";
-	return "good";
+	if (statuses.includes(QUALITY_STATUS.poor)) return QUALITY_STATUS.poor;
+	if (statuses.includes(QUALITY_STATUS.warning)) return QUALITY_STATUS.warning;
+	if (statuses.includes(QUALITY_STATUS.unknown)) return QUALITY_STATUS.unknown;
+	return QUALITY_STATUS.good;
 };
 
 export const classifyQuality = (
@@ -182,30 +204,36 @@ export const classifyQuality = (
 		meanLuma > 220 ||
 		darkFraction > 0.25 ||
 		brightFraction > 0.25
-			? "poor"
+			? QUALITY_STATUS.poor
 			: dark || bright
-				? "warning"
-				: "good";
+				? QUALITY_STATUS.warning
+				: QUALITY_STATUS.good;
 	return {
 		focus:
 			laplacianVariance === null
-				? "unknown"
+				? QUALITY_STATUS.unknown
 				: laplacianVariance > 150
-					? "good"
+					? QUALITY_STATUS.good
 					: laplacianVariance >= 60
-						? "warning"
-						: "poor",
+						? QUALITY_STATUS.warning
+						: QUALITY_STATUS.poor,
 		lighting,
 		lightingDirection:
-			dark && bright ? "mixed" : dark ? "dark" : bright ? "bright" : "balanced",
+			dark && bright
+				? LIGHTING_DIRECTION.mixed
+				: dark
+					? LIGHTING_DIRECTION.dark
+					: bright
+						? LIGHTING_DIRECTION.bright
+						: LIGHTING_DIRECTION.balanced,
 		stability:
 			motion === null
-				? "unknown"
+				? QUALITY_STATUS.unknown
 				: motion < 3
-					? "good"
+					? QUALITY_STATUS.good
 					: motion <= 8
-						? "warning"
-						: "poor",
+						? QUALITY_STATUS.warning
+						: QUALITY_STATUS.poor,
 	};
 };
 
@@ -245,7 +273,7 @@ export const createQualityFilter = () => {
 				(key !== "lighting" ||
 					next.lightingDirection === candidate.lightingDirection);
 			runs[key] = same ? runs[key] + 1 : 1;
-			if (next[key] === "unknown" || runs[key] >= 3) {
+			if (next[key] === QUALITY_STATUS.unknown || runs[key] >= 3) {
 				visible[key] = next[key];
 				if (key === "lighting")
 					visible.lightingDirection = next.lightingDirection;
@@ -261,13 +289,16 @@ export const qualitySuggestion = (
 	torchSupported: boolean,
 	torchEnabled: boolean,
 ) => {
-	for (const severity of ["poor", "warning"] as const) {
+	for (const severity of [
+		QUALITY_STATUS.poor,
+		QUALITY_STATUS.warning,
+	] as const) {
 		if (quality.stability === severity)
 			return "Hold the camera steady and wait for movement to settle.";
 		if (quality.lighting === severity) {
-			if (quality.lightingDirection === "mixed")
+			if (quality.lightingDirection === LIGHTING_DIRECTION.mixed)
 				return "Avoid glare and deep shadows.";
-			if (quality.lightingDirection === "bright")
+			if (quality.lightingDirection === LIGHTING_DIRECTION.bright)
 				return "Reduce direct light or move away from glare.";
 			return torchSupported && !torchEnabled
 				? "Increase light or turn on the torch."

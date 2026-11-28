@@ -50,7 +50,7 @@ const visibleGestureGuidance = () => page.evaluate(() => {
 	const visible = [...paragraph.children].find((child) => getComputedStyle(child).display !== "none");
 	return visible?.textContent.replace(/\s+/g, " ").trim();
 });
-assert.equal(await visibleGestureGuidance(), "Select a box to move or resize · Drag empty space to draw");
+assert.equal(await visibleGestureGuidance(), "Click a box to move or resize · Drag empty space to draw");
 await page.click('summary:has-text("Photo details")');
 const photoDetails = await page.evaluate(() => document.querySelector('[aria-label="Photo inspector"]').textContent);
 for (const field of ["Photo details", "Photo quality", "1080 × 1920", "File size", "Live focus", "Live lighting", "Live stability"]) assert.ok(photoDetails.includes(field), `missing ${field} in ${photoDetails}`);

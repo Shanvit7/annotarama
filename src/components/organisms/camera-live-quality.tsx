@@ -1,10 +1,35 @@
 import { Camera, CircleCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import {
 	assessPhoto,
+	type LightingDirection,
 	type LiveQuality,
+	QUALITY_STATUS,
 	type QualityStatus,
 	qualitySuggestion,
 } from "@/lib/image-quality";
+
+const adviceTones: Record<
+	"overlay" | "panel",
+	Record<QualityStatus, string>
+> = {
+	overlay: {
+		good: "text-surface/85",
+		warning: "text-amber-100",
+		poor: "font-semibold text-error-light",
+		unknown: "text-surface/85",
+	},
+	panel: {
+		good: "text-neutral-dark",
+		warning: "text-amber-900",
+		poor: "font-semibold text-error",
+		unknown: "text-neutral-dark",
+	},
+};
+
+type QualityPresentation = {
+	title: string;
+	Icon: typeof Camera;
+};
 
 const liveTones: Record<QualityStatus, string> = {
 	good: "text-success-light",
@@ -36,7 +61,7 @@ const photoQualityLabels: Record<QualityStatus, string> = {
 	poor: "Poor",
 	unknown: "Not checked",
 };
-const lightingLabels = {
+const lightingLabels: Record<LightingDirection, string> = {
 	balanced: "Balanced",
 	dark: "Too dark",
 	bright: "Too bright",
@@ -50,17 +75,25 @@ type IndicatorProps = {
 	torchEnabled: boolean;
 };
 
-const getStatusPresentation = (quality: LiveQuality) => {
-	if (quality.unavailable)
-		return { title: "Quality unavailable", Icon: Camera };
-	if (quality.overall === "poor" || quality.overall === "warning") {
-		return { title: "Adjust capture conditions", Icon: TriangleAlert };
-	}
-	if (quality.overall === "good") {
-		return { title: "Good capture conditions", Icon: CircleCheck };
-	}
-	return { title: "Checking conditions", Icon: LoaderCircle };
+const statusPresentations: Record<QualityStatus, QualityPresentation> = {
+	good: { title: "Good capture conditions", Icon: CircleCheck },
+	warning: { title: "Adjust capture conditions", Icon: TriangleAlert },
+	poor: { title: "Adjust capture conditions", Icon: TriangleAlert },
+	unknown: { title: "Checking conditions", Icon: LoaderCircle },
 };
+
+const unavailablePresentation: QualityPresentation = {
+	title: "Quality unavailable",
+	Icon: Camera,
+};
+
+const getStatusPresentation = (quality: LiveQuality) =>
+	quality.unavailable
+		? unavailablePresentation
+		: statusPresentations[quality.overall];
+
+const needsAdjustment = (status: QualityStatus) =>
+	status === QUALITY_STATUS.poor || status === QUALITY_STATUS.warning;
 
 const QualitySuggestion = ({
 	quality,
@@ -68,7 +101,7 @@ const QualitySuggestion = ({
 	torchEnabled,
 }: IndicatorProps) =>
 	!quality.unavailable &&
-	(quality.overall === "poor" || quality.overall === "warning") && (
+	needsAdjustment(quality.overall) && (
 		<p className="m-0 text-xs leading-4 text-surface/90">
 			{qualitySuggestion(quality, torchSupported, torchEnabled)}
 		</p>
@@ -106,13 +139,14 @@ const LiveQualityIndicator = ({
 				<div className="flex items-center gap-2">
 					<StatusIcon
 						aria-hidden="true"
-						className={`size-4 shrink-0 ${quality.overall === "unknown" && !quality.unavailable ? "animate-spin text-surface" : quality.unavailable ? "text-surface" : liveTones[quality.overall]}`}
+						className={`size-4 shrink-0 ${quality.overall === QUALITY_STATUS.unknown && !quality.unavailable ? "animate-spin text-surface" : quality.unavailable ? "text-surface" : liveTones[quality.overall]}`}
 					/>
 					<output
 						className="m-0 text-sm font-semibold leading-5 text-surface"
 						aria-live="polite"
 					>
-						{quality.overall === "unknown" && !quality.unavailable ? (
+						{quality.overall === QUALITY_STATUS.unknown &&
+						!quality.unavailable ? (
 							<span className="sr-only">{title}…</span>
 						) : (
 							title
@@ -121,13 +155,13 @@ const LiveQualityIndicator = ({
 				</div>
 				<dl className="grid w-full grid-cols-3 gap-2 text-sm leading-5">
 					{checks.map(({ label, status, value }) => (
-						<div key={label} className="min-w-0">
+						<div key={label} className="min-w-0 text-center">
 							<dt className="text-xs text-surface/70">{label}</dt>
 							<dd className={`m-0 font-semibold ${liveTones[status]}`}>
-								{status === "unknown" && !quality.unavailable ? (
+								{status === QUALITY_STATUS.unknown && !quality.unavailable ? (
 									<span
 										aria-hidden="true"
-										className="my-1 block h-3 w-14 animate-pulse rounded-sm bg-surface/30"
+										className="mx-auto my-1 block h-3 w-14 animate-pulse rounded-sm bg-surface/30"
 									/>
 								) : (
 									value
@@ -188,17 +222,7 @@ const getSummaryPresentation = (
 		labelClass: isOverlay ? "text-surface/70" : "text-neutral-dark",
 		metrics: isOverlay ? metrics.slice(1) : metrics,
 		valueTones: isOverlay ? liveTones : tones,
-		adviceTone: isOverlay
-			? status === "poor"
-				? "font-semibold text-error-light"
-				: status === "warning"
-					? "text-amber-100"
-					: "text-surface/85"
-			: status === "poor"
-				? "font-semibold text-error"
-				: status === "warning"
-					? "text-amber-900"
-					: "text-neutral-dark",
+		adviceTone: adviceTones[isOverlay ? "overlay" : "panel"][status],
 	};
 };
 

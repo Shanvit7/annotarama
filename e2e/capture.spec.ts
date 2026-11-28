@@ -67,7 +67,7 @@ test("capture, label annotation, and restore after refresh", async ({ page }) =>
 
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(page.getByText("Drag empty space to draw · Drag a box to move · Tap a box to resize", { exact: true })).toBeVisible();
-	await expect(page.getByText("Select a box to move or resize · Drag empty space to draw", { exact: true })).toBeHidden();
+	await expect(page.getByText("Click a box to move or resize · Drag empty space to draw", { exact: true })).toBeHidden();
 	await expect(photo).toBeVisible();
 	await expect(page.getByText("640 × 480", { exact: true }).first()).toBeVisible();
 	const canvasRegion = page.getByRole("region", { name: "Photo canvas" });
@@ -87,7 +87,7 @@ test("capture, label annotation, and restore after refresh", async ({ page }) =>
 	await expect(page.getByRole("button", { name: "Fit photo to view" })).toBeHidden();
 	await expect(page.getByRole("slider", { name: "Photo and annotation split" })).toHaveCount(0);
 	await page.setViewportSize({ width: 1280, height: 720 });
-	await expect(page.getByText("Select a box to move or resize · Drag empty space to draw", { exact: true })).toBeVisible();
+	await expect(page.getByText("Click a box to move or resize · Drag empty space to draw", { exact: true })).toBeVisible();
 	await expect(page.getByText("Drag empty space to draw · Drag a box to move · Tap a box to resize", { exact: true })).toBeHidden();
 	await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
 

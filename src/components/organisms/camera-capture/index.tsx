@@ -3,27 +3,37 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { useEffect, useState } from "react";
 import { CaptureMain } from "@/components/organisms/camera-capture/capture-workspace";
-import { useCamera } from "@/hooks/use-camera";
+import { CAMERA_STATUS, useCamera } from "@/hooks/use-camera";
 import { useLiveImageQuality } from "@/hooks/use-live-image-quality";
 import { TOAST_DURATION_MS } from "@/lib/constants";
-import type { LiveQuality } from "@/lib/image-quality";
+import {
+	type LiveQuality,
+	QUALITY_STATUS,
+	type QualityStatus,
+} from "@/lib/image-quality";
 import { logger } from "@/lib/logger";
 import {
 	deletePhotoDraft,
 	getOrCreatePhotoSessionId,
 	loadPhotoDraft,
+	PHOTO_DRAFT_STAGE,
+	PHOTO_DRAFT_STATUS,
+	type PhotoDraftStatus,
 	savePhotoDraft,
 	setPhotoDraftStage,
 } from "@/lib/photo-drafts";
 
-const getLiveBorderClass = (quality: LiveQuality) => {
-	if (quality.unavailable || quality.overall === "unknown") {
-		return "border-surface/50";
-	}
-	if (quality.overall === "good") return "border-success";
-	if (quality.overall === "warning") return "border-amber-400";
-	return "border-error";
+const liveBorderClasses: Record<QualityStatus, string> = {
+	good: "border-success",
+	warning: "border-amber-400",
+	poor: "border-error",
+	unknown: "border-surface/50",
 };
+
+const getLiveBorderClass = (quality: LiveQuality) =>
+	liveBorderClasses[
+		quality.unavailable ? QUALITY_STATUS.unknown : quality.overall
+	];
 
 export const CameraCapture = () => {
 	const camera = useCamera();
@@ -41,8 +51,8 @@ export const CameraCapture = () => {
 	const [initialAnnotations, setInitialAnnotations] = useState<
 		ImageAnnotation[]
 	>([]);
-	const [draftStatus, setDraftStatus] = useState<"saving" | "saved" | "error">(
-		"saved",
+	const [draftStatus, setDraftStatus] = useState<PhotoDraftStatus>(
+		PHOTO_DRAFT_STATUS.saved,
 	);
 	const [isPhotoSaving, setIsPhotoSaving] = useState(false);
 	const [isRestoring, setIsRestoring] = useState(true);
@@ -50,19 +60,21 @@ export const CameraCapture = () => {
 	const [qualityAtCapture, setQualityAtCapture] = useState<LiveQuality | null>(
 		null,
 	);
-	const isLive = status === "live";
-	const isCaptured = status === "captured" && photo !== null;
+	const isLive = status === CAMERA_STATUS.live;
+	const isCaptured = status === CAMERA_STATUS.captured && photo !== null;
 	const isReviewingPhoto = isCaptured;
 	const liveQuality = useLiveImageQuality(videoRef, isLive);
 	const liveBorderClass = getLiveBorderClass(liveQuality);
 	const handleCapture = async () => {
 		setQualityAtCapture(liveQuality);
 		setIsPhotoSaving(Boolean(draftId));
-		setDraftStatus(draftId ? "saving" : "error");
+		setDraftStatus(
+			draftId ? PHOTO_DRAFT_STATUS.saving : PHOTO_DRAFT_STATUS.error,
+		);
 		const capturedPhoto = await capturePhoto();
 		if (!capturedPhoto) {
 			setIsPhotoSaving(false);
-			setDraftStatus("saved");
+			setDraftStatus(PHOTO_DRAFT_STATUS.saved);
 			return;
 		}
 		if (!draftId) return;
@@ -71,11 +83,11 @@ export const CameraCapture = () => {
 			await savePhotoDraft(draftId, capturedPhoto, liveQuality);
 			setIsPhotoSaving(false);
 			setInitialAnnotations([]);
-			setDraftStatus("saved");
+			setDraftStatus(PHOTO_DRAFT_STATUS.saved);
 		} catch (saveError) {
 			logger.error("Could not save captured photo for this tab", saveError);
 			setIsPhotoSaving(false);
-			setDraftStatus("error");
+			setDraftStatus(PHOTO_DRAFT_STATUS.error);
 			toast.error("This photo could not be saved for this tab.", {
 				duration: TOAST_DURATION_MS,
 			});
@@ -88,10 +100,10 @@ export const CameraCapture = () => {
 		if (draftId) {
 			try {
 				await deletePhotoDraft(draftId);
-				setDraftStatus("saved");
+				setDraftStatus(PHOTO_DRAFT_STATUS.saved);
 			} catch (deleteError) {
 				logger.error("Could not clear this tab's photo data", deleteError);
-				setDraftStatus("error");
+				setDraftStatus(PHOTO_DRAFT_STATUS.error);
 			}
 		}
 		await retakePhoto();
@@ -99,7 +111,7 @@ export const CameraCapture = () => {
 	const handleContinueToAnnotate = async () => {
 		if (draftId) {
 			try {
-				await setPhotoDraftStage(draftId, "annotating");
+				await setPhotoDraftStage(draftId, PHOTO_DRAFT_STAGE.annotating);
 			} catch (stageError) {
 				logger.warn("Could not save photo review progress", stageError);
 			}
@@ -112,7 +124,7 @@ export const CameraCapture = () => {
 		const id = getOrCreatePhotoSessionId();
 		setDraftId(id);
 		if (!id) {
-			setDraftStatus("error");
+			setDraftStatus(PHOTO_DRAFT_STATUS.error);
 			setIsRestoring(false);
 			return () => {
 				ignore = true;
@@ -131,13 +143,13 @@ export const CameraCapture = () => {
 						height: draft.height,
 					});
 				}
-				setDraftStatus("saved");
+				setDraftStatus(PHOTO_DRAFT_STATUS.saved);
 				setIsRestoring(false);
 			},
 			(restoreError: unknown) => {
 				if (ignore) return;
 				logger.error("Could not restore this tab's photo data", restoreError);
-				setDraftStatus("error");
+				setDraftStatus(PHOTO_DRAFT_STATUS.error);
 				setIsRestoring(false);
 			},
 		);
