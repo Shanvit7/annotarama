@@ -53,30 +53,6 @@ export const getMaxResolution = (
 	return width > 0 && height > 0 ? { width, height } : null;
 };
 
-const readTrackMaxResolution = (track: MediaStreamTrack) => {
-	try {
-		return getMaxResolution(track.getCapabilities?.());
-	} catch (capabilityError) {
-		logger.warn("Could not read camera capabilities", capabilityError);
-		return null;
-	}
-};
-
-// Camera streams default to a preview-friendly size, so ask for the sensor maximum before capturing.
-const applyMaxResolution = async (track: MediaStreamTrack) => {
-	const max = readTrackMaxResolution(track);
-	if (!max) return;
-
-	try {
-		await track.applyConstraints({
-			width: { ideal: max.width },
-			height: { ideal: max.height },
-		});
-	} catch (constraintError) {
-		logger.warn("Could not raise capture resolution", constraintError);
-	}
-};
-
 // Prefer the camera's own still-image pipeline: it bypasses the downscaled preview
 // frames the browser hands to <video>, so photos keep native sensor resolution.
 const captureNativePhoto = async (track: MediaStreamTrack) => {
@@ -230,6 +206,7 @@ const createCameraError = (
 export const useCamera = () => {
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const streamRef = useRef<MediaStream | null>(null);
+	const trackEndedRef = useRef<MediaStreamTrack | null>(null);
 	const photoRef = useRef<CapturedPhoto | null>(null);
 	const requestIdRef = useRef(0);
 	const torchRequestRef = useRef(0);
@@ -250,6 +227,8 @@ export const useCamera = () => {
 	const releaseStream = useCallback(() => {
 		torchRequestRef.current += 1;
 		setTorchPending(false);
+		if (trackEndedRef.current) trackEndedRef.current.onended = null;
+		trackEndedRef.current = null;
 		const stream = streamRef.current;
 		streamRef.current = null;
 		if (stream) stopTracks(stream);
@@ -336,6 +315,22 @@ export const useCamera = () => {
 			}
 
 			streamRef.current = stream;
+			// iOS Safari kills the camera on background/lock/call; surface it instead of a frozen preview.
+			const onTrackEnded = () => {
+				if (streamRef.current !== stream) return;
+				releaseStream();
+				setTorchSupported(false);
+				setTorchEnabled(false);
+				setError(
+					createCameraError(
+						"preview-failed",
+						"The camera was interrupted. Start it again to continue.",
+					),
+				);
+				setStatus("error");
+			};
+			track.onended = onTrackEnded;
+			trackEndedRef.current = track;
 			video.srcObject = stream;
 			video.muted = true;
 			video.playsInline = true;
@@ -361,13 +356,6 @@ export const useCamera = () => {
 				return;
 			}
 
-			await applyMaxResolution(track);
-
-			if (requestId !== requestIdRef.current) {
-				stopTracks(stream);
-				return;
-			}
-
 			const settings = track.getSettings?.();
 			const width = settings?.width ?? video.videoWidth;
 			const height = settings?.height ?? video.videoHeight;
@@ -383,6 +371,9 @@ export const useCamera = () => {
 			} catch {
 				setTorchSupported(false);
 			}
+
+			// Go live before the slow device enumeration so preview + quality start immediately.
+			setStatus("live");
 
 			try {
 				const cameras = await navigator.mediaDevices.enumerateDevices();
@@ -405,7 +396,6 @@ export const useCamera = () => {
 				setCameraIds([]);
 				setActiveCameraIndex(0);
 			}
-			setStatus("live");
 		},
 		[releaseStream],
 	);
@@ -442,20 +432,20 @@ export const useCamera = () => {
 
 		try {
 			const nativeAttempt = await captureNativePhoto(track);
-			const capturedPhoto =
-				nativeAttempt.photo ??
-				(
-					await encodeFrameToJpeg(
+			const fallback = nativeAttempt.photo
+				? null
+				: await encodeFrameToJpeg(
 						(context) =>
 							context.drawImage(video, 0, 0, frameWidth, frameHeight),
 						frameWidth,
 						frameHeight,
-					)
-				).photo;
+					);
+			const capturedPhoto = nativeAttempt.photo ?? fallback?.photo ?? null;
 
 			if (!capturedPhoto) {
 				setError(
 					nativeAttempt.error ??
+						fallback?.error ??
 						createCameraError(
 							"capture-unsupported",
 							"This browser cannot save photos. Try a different browser or device.",

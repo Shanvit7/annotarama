@@ -117,7 +117,7 @@ const CapturedPhotoPreview = ({
 						width={photo.width}
 						height={photo.height}
 						alt=""
-						className="absolute inset-0 size-full scale-105 object-contain blur-sm"
+						className="absolute inset-0 size-full scale-105 object-cover md:object-contain blur-sm"
 					/>
 				)}
 				<CapturingOverlay />
@@ -144,7 +144,7 @@ const CapturedPhotoPreview = ({
 						width={photo.width}
 						height={photo.height}
 						alt="Captured scene"
-						className="absolute inset-0 size-full object-contain"
+						className="absolute inset-0 size-full object-cover md:object-contain"
 					/>
 					{summary}
 				</>
@@ -229,7 +229,7 @@ const CapturePreviewFrame = ({
 				aria-hidden={!isLive}
 				className={
 					isLive || camera.status === "capturing"
-						? `absolute inset-0 size-full object-contain ${camera.status === "capturing" ? "scale-105 blur-sm" : ""}`
+						? `absolute inset-0 size-full object-cover md:object-contain ${camera.status === "capturing" ? "scale-105 blur-sm" : ""}`
 						: "hidden"
 				}
 			/>
