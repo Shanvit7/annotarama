@@ -1,6 +1,7 @@
 import { Camera, CircleCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import {
 	assessPhoto,
+	type CapturedPhotoQuality,
 	type LightingDirection,
 	type LiveQuality,
 	QUALITY_STATUS,
@@ -73,6 +74,7 @@ type IndicatorProps = {
 	quality: LiveQuality;
 	torchSupported: boolean;
 	torchEnabled: boolean;
+	torchPending: boolean;
 };
 
 const statusPresentations: Record<QualityStatus, QualityPresentation> = {
@@ -99,7 +101,7 @@ const QualitySuggestion = ({
 	quality,
 	torchSupported,
 	torchEnabled,
-}: IndicatorProps) =>
+}: Pick<IndicatorProps, "quality" | "torchSupported" | "torchEnabled">) =>
 	!quality.unavailable &&
 	needsAdjustment(quality.overall) && (
 		<p className="m-0 text-xs leading-4 text-surface/90">
@@ -111,8 +113,13 @@ const LiveQualityIndicator = ({
 	quality,
 	torchSupported,
 	torchEnabled,
+	torchPending,
 }: IndicatorProps) => {
 	const { title, Icon: StatusIcon } = getStatusPresentation(quality);
+	const DisplayIcon =
+		torchPending && quality.overall === QUALITY_STATUS.unknown
+			? Camera
+			: StatusIcon;
 	const checks = [
 		{
 			label: "Focus",
@@ -137,9 +144,9 @@ const LiveQualityIndicator = ({
 		>
 			<div className="flex flex-col gap-1.5">
 				<div className="flex items-center gap-2">
-					<StatusIcon
+					<DisplayIcon
 						aria-hidden="true"
-						className={`size-4 shrink-0 ${quality.overall === QUALITY_STATUS.unknown && !quality.unavailable ? "animate-spin text-surface" : quality.unavailable ? "text-surface" : liveTones[quality.overall]}`}
+						className={`size-4 shrink-0 ${quality.overall === QUALITY_STATUS.unknown && !quality.unavailable && !torchPending ? "animate-spin text-surface" : quality.unavailable ? "text-surface" : liveTones[quality.overall]}`}
 					/>
 					<output
 						className="m-0 text-sm font-semibold leading-5 text-surface"
@@ -190,7 +197,8 @@ export const CameraLiveQuality = (props: IndicatorProps) => (
 );
 
 type CapturedPhotoSummaryProps = {
-	quality: LiveQuality;
+	quality: CapturedPhotoQuality | null;
+	isAnalyzing?: boolean;
 	width: number;
 	height: number;
 	fileSize: string;
@@ -228,6 +236,7 @@ const getSummaryPresentation = (
 
 export const CapturedPhotoSummary = ({
 	quality,
+	isAnalyzing = false,
 	width,
 	height,
 	fileSize,
@@ -235,12 +244,18 @@ export const CapturedPhotoSummary = ({
 	onRetake,
 	variant = "panel",
 }: CapturedPhotoSummaryProps) => {
-	const assessment = assessPhoto({ width, height, bytes });
+	const assessment = assessPhoto({
+		width,
+		height,
+		bytes,
+		quality,
+	});
+	const qualityStatus = assessment.overall;
 	const metrics: PhotoMetric[] = [
 		{
 			label: "Photo quality",
-			value: photoQualityLabels[assessment.overall],
-			status: assessment.overall,
+			value: isAnalyzing ? "Checking…" : photoQualityLabels[qualityStatus],
+			status: qualityStatus,
 		},
 		{
 			label: "Resolution",
@@ -249,19 +264,18 @@ export const CapturedPhotoSummary = ({
 		},
 		{ label: "File size", value: fileSize, status: assessment.fileSize },
 		{
-			label: "Live focus",
-			value: focusLabels[quality.focus],
-			status: quality.focus,
+			label: "Sharpness",
+			value: isAnalyzing
+				? "Checking…"
+				: focusLabels[quality?.focus ?? QUALITY_STATUS.unknown],
+			status: quality?.focus ?? QUALITY_STATUS.unknown,
 		},
 		{
-			label: "Live lighting",
-			value: lightingLabels[quality.lightingDirection],
-			status: quality.lighting,
-		},
-		{
-			label: "Live stability",
-			value: stabilityLabels[quality.stability],
-			status: quality.stability,
+			label: "Lighting",
+			value: isAnalyzing
+				? "Checking…"
+				: lightingLabels[quality?.lightingDirection ?? "unknown"],
+			status: quality?.lighting ?? QUALITY_STATUS.unknown,
 		},
 	];
 	const presentation = getSummaryPresentation(
@@ -279,7 +293,7 @@ export const CapturedPhotoSummary = ({
 				id="captured-photo-summary-heading"
 				className={`m-0 text-sm font-semibold ${presentation.headingClass}`}
 			>
-				{presentation.heading}
+				{isAnalyzing ? "Checking captured photo…" : presentation.heading}
 			</h2>
 			<dl className="m-0 mt-3 grid grid-cols-3 gap-x-3 gap-y-3">
 				{presentation.metrics.map(({ label, value, status }) => (
@@ -296,11 +310,13 @@ export const CapturedPhotoSummary = ({
 				))}
 			</dl>
 			<p
-				role={assessment.advice ? "status" : undefined}
+				role={isAnalyzing || assessment.advice ? "status" : undefined}
 				className={`m-0 mt-3 text-tiny leading-4 ${presentation.adviceTone}`}
 			>
-				{assessment.advice ??
-					"Focus, lighting and movement are live estimates; resolution and file size use this photo."}
+				{isAnalyzing
+					? "Checking sharpness and lighting on the captured photo."
+					: (assessment.advice ??
+						"Sharpness and lighting are estimates from this photo; sharpness is not an autofocus measurement.")}
 			</p>
 			{onRetake && (
 				<button

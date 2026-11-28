@@ -3,7 +3,7 @@ import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
 import { useEffect } from "react";
 import { AnnotationConfirmation } from "@/components/molecules/annotation-confirmation";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { PhotoDraftCleanup } from "@/components/molecules/photo-draft-cleanup";
 import {
 	APP_FAVICON_URL,
 	APP_IS_DEVELOPMENT,
@@ -31,11 +31,10 @@ const RootDocument = ({ children }: { children: React.ReactNode }) => {
 				<HeadContent />
 			</head>
 			<body>
-				<TooltipProvider delayDuration={300}>
-					{children}
-					<AnnotationConfirmation />
-					<Toaster position="top-center" theme="light" />
-				</TooltipProvider>
+				{children}
+				<PhotoDraftCleanup />
+				<AnnotationConfirmation />
+				<Toaster position="top-center" theme="light" />
 				<Scripts />
 			</body>
 		</html>

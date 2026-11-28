@@ -164,36 +164,36 @@ export const InspectionAnatomy = () => {
 							className="hidden animate-[inspection-comment_5.5s_ease-out_infinite] motion-reduce:animate-none sm:block"
 						>
 							<path
-								d="M358 180h210a8 8 0 0 1 8 8v64a8 8 0 0 1-8 8H384l-24 16 9-16h-11a8 8 0 0 1-8-8v-64a8 8 0 0 1 8-8Z"
+								d="M328 150h340a8 8 0 0 1 8 8v114a8 8 0 0 1-8 8H354l-24 18 9-18h-11a8 8 0 0 1-8-8V158a8 8 0 0 1 8-8Z"
 								fill="var(--color-surface)"
 								stroke="var(--color-primary)"
 								strokeWidth="1.5"
 							/>
 							<text
-								x="370"
-								y="200"
+								x="346"
+								y="180"
 								fill="var(--color-primary)"
 								fontFamily="var(--font-sans)"
-								fontSize="10"
+								fontSize="17"
 								fontWeight="700"
 							>
 								AI SUGGESTION
 							</text>
 							<text
-								x="370"
+								x="346"
 								y="220"
 								fill="var(--color-secondary)"
 								fontFamily="var(--font-sans)"
-								fontSize="11"
+								fontSize="18"
 							>
 								Rim chip may affect bearing fit.
 							</text>
 							<text
-								x="370"
-								y="240"
+								x="346"
+								y="253"
 								fill="var(--color-secondary)"
 								fontFamily="var(--font-sans)"
-								fontSize="11"
+								fontSize="18"
 							>
 								Replace housing; inspect seat.
 							</text>
@@ -223,7 +223,7 @@ export const InspectionAnatomy = () => {
 								fontSize="24"
 								fontWeight="700"
 							>
-								AI SUGGESTION · DEMO
+								AI SUGGESTION
 							</text>
 							<text
 								x="368"

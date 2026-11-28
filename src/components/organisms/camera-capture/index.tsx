@@ -5,8 +5,10 @@ import { useEffect, useState } from "react";
 import { CaptureMain } from "@/components/organisms/camera-capture/capture-workspace";
 import { CAMERA_STATUS, useCamera } from "@/hooks/use-camera";
 import { useLiveImageQuality } from "@/hooks/use-live-image-quality";
+import { assessCapturedPhoto } from "@/lib/captured-photo-quality";
 import { TOAST_DURATION_MS } from "@/lib/constants";
 import {
+	type CapturedPhotoQuality,
 	type LiveQuality,
 	QUALITY_STATUS,
 	type QualityStatus,
@@ -57,30 +59,36 @@ export const CameraCapture = () => {
 	const [isPhotoSaving, setIsPhotoSaving] = useState(false);
 	const [isRestoring, setIsRestoring] = useState(true);
 	const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-	const [qualityAtCapture, setQualityAtCapture] = useState<LiveQuality | null>(
+	const [photoQuality, setPhotoQuality] = useState<CapturedPhotoQuality | null>(
 		null,
 	);
+	const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
 	const isLive = status === CAMERA_STATUS.live;
 	const isCaptured = status === CAMERA_STATUS.captured && photo !== null;
 	const isReviewingPhoto = isCaptured;
 	const liveQuality = useLiveImageQuality(videoRef, isLive);
 	const liveBorderClass = getLiveBorderClass(liveQuality);
 	const handleCapture = async () => {
-		setQualityAtCapture(liveQuality);
+		setPhotoQuality(null);
+		setIsAnalyzingPhoto(true);
 		setIsPhotoSaving(Boolean(draftId));
 		setDraftStatus(
 			draftId ? PHOTO_DRAFT_STATUS.saving : PHOTO_DRAFT_STATUS.error,
 		);
 		const capturedPhoto = await capturePhoto();
 		if (!capturedPhoto) {
+			setIsAnalyzingPhoto(false);
 			setIsPhotoSaving(false);
 			setDraftStatus(PHOTO_DRAFT_STATUS.saved);
 			return;
 		}
+		const capturedQuality = await assessCapturedPhoto(capturedPhoto.blob);
+		setPhotoQuality(capturedQuality);
+		setIsAnalyzingPhoto(false);
 		if (!draftId) return;
 
 		try {
-			await savePhotoDraft(draftId, capturedPhoto, liveQuality);
+			await savePhotoDraft(draftId, capturedPhoto, capturedQuality);
 			setIsPhotoSaving(false);
 			setInitialAnnotations([]);
 			setDraftStatus(PHOTO_DRAFT_STATUS.saved);
@@ -94,7 +102,8 @@ export const CameraCapture = () => {
 		}
 	};
 	const handleRetake = async () => {
-		setQualityAtCapture(null);
+		setPhotoQuality(null);
+		setIsAnalyzingPhoto(false);
 		setInitialAnnotations([]);
 		setIsPhotoSaving(false);
 		if (draftId) {
@@ -136,7 +145,7 @@ export const CameraCapture = () => {
 				if (ignore) return;
 				if (draft) {
 					setInitialAnnotations(draft.annotations);
-					setQualityAtCapture(draft.qualityAtCapture);
+					setPhotoQuality(draft.photoQuality ?? null);
 					restorePhoto({
 						blob: draft.blob,
 						width: draft.width,
@@ -183,7 +192,8 @@ export const CameraCapture = () => {
 				isCaptured={isCaptured}
 				isReviewingPhoto={isReviewingPhoto}
 				liveQuality={liveQuality}
-				qualityAtCapture={qualityAtCapture}
+				photoQuality={photoQuality}
+				isAnalyzingPhoto={isAnalyzingPhoto}
 				liveBorderClass={liveBorderClass}
 				photoUrl={photoUrl}
 				draftId={draftId}

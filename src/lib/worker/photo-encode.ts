@@ -1,5 +1,5 @@
 import { logger } from "@/lib/logger";
-import { runInWorker } from "./host.ts";
+import { runInWorker } from "@/lib/worker/host";
 
 const encodeOnMainThread = (canvas: HTMLCanvasElement, quality: number) =>
 	new Promise<Blob>((resolve, reject) => {
@@ -24,7 +24,7 @@ export const encodePhoto = async (
 		const bitmap = await createImageBitmap(canvas);
 		// Loaded lazily so Node-based tests never resolve a `?worker` specifier.
 		const { default: PhotoEncodeWorker } = await import(
-			"./photo-encode.worker.ts?worker"
+			"@/lib/worker/photo-encode.worker.ts?worker"
 		);
 		return await runInWorker<Blob>(PhotoEncodeWorker, { bitmap, quality }, [
 			bitmap,

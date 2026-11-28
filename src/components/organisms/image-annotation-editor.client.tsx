@@ -34,11 +34,6 @@ import { createPortal } from "react-dom";
 import { AnnotationConfirmation } from "@/components/molecules/annotation-confirmation";
 import { CollapsiblePanel } from "@/components/molecules/collapsible-panel";
 import { PhotoZoomControls } from "@/components/molecules/photo-zoom-controls";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { adjustRectangleForKey } from "@/lib/annotation-keyboard";
 import { logger } from "@/lib/logger";
@@ -191,19 +186,14 @@ const AnnotationLabelForm = ({
 				</p>
 			)}
 			<div className="flex items-center justify-between border-t border-border/60 px-1 py-0">
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<button
-							type="button"
-							onClick={deleteAnnotation}
-							aria-label={`Delete annotation${body?.value ? `: ${body.value}` : ""}`}
-							className="grid size-11 cursor-pointer place-items-center rounded-full text-error transition-colors hover:bg-error-light focus-visible:outline-2 focus-visible:outline-accent [@media(pointer:fine)]:size-9"
-						>
-							<Trash2 aria-hidden="true" className="size-4" />
-						</button>
-					</TooltipTrigger>
-					<TooltipContent>Delete annotation</TooltipContent>
-				</Tooltip>
+				<button
+					type="button"
+					onClick={deleteAnnotation}
+					aria-label={`Delete annotation${body?.value ? `: ${body.value}` : ""}`}
+					className="grid size-11 cursor-pointer place-items-center rounded-full text-error transition-colors hover:bg-error-light focus-visible:outline-2 focus-visible:outline-accent [@media(pointer:fine)]:size-9"
+				>
+					<Trash2 aria-hidden="true" className="size-4" />
+				</button>
 				<button
 					type="submit"
 					aria-label="Save label"
@@ -472,7 +462,7 @@ const AnnotationList = ({
 												);
 											}}
 											aria-label={`Delete annotation ${number}${label ? `: ${label}` : ""}`}
-											className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-neutral-dark transition-colors hover:bg-error-light hover:text-error focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent [@media(pointer:fine)]:size-9"
+											className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-neutral-dark transition-colors hover:text-error focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent [@media(pointer:fine)]:size-9"
 										>
 											<Trash2 aria-hidden="true" className="size-3.5" />
 										</button>
@@ -908,11 +898,19 @@ const ImageAnnotationEditor = ({
 					<div className="flex min-h-11 items-center justify-end border-b border-border/60 bg-surface px-3 py-2 sm:px-4">
 						<p className="m-0 min-w-0 flex-1 whitespace-normal text-left text-xs leading-4 text-neutral-dark lg:text-right">
 							<span className="inline lg:hidden">
-								Drag empty space to draw · Drag a box to move · Tap a box to
-								resize
+								<span className="font-medium text-primary">Pinch</span> out/in
+								to zoom · <span className="font-medium text-primary">Draw</span>
+								: drag empty space ·{" "}
+								<span className="font-medium text-primary">Move</span>: drag an
+								existing box ·{" "}
+								<span className="font-medium text-primary">Resize</span>: tap a
+								box, then drag a handle
 							</span>
 							<span className="hidden lg:inline">
-								Click a box to move or resize · Drag empty space to draw
+								<span className="font-medium text-primary">Click</span> a box to
+								move or resize ·{" "}
+								<span className="font-medium text-primary">Drag</span> empty
+								space to draw
 							</span>
 						</p>
 					</div>
@@ -959,7 +957,7 @@ const ImageAnnotationEditor = ({
 				</section>
 				<aside
 					aria-label="Photo inspector"
-					className="flex min-h-0 min-w-0 flex-col overflow-hidden border-t border-border/60 bg-surface text-left lg:border-l lg:border-t-0 [@media(max-height:34rem)_and_(min-width:40rem)]:border-l [@media(max-height:34rem)_and_(min-width:40rem)]:border-t-0 [@media(max-height:34rem)_and_(min-width:40rem)]:overflow-y-auto"
+					className="flex max-h-[50dvh] min-h-0 min-w-0 flex-col overflow-hidden border-t border-border/60 bg-surface text-left lg:max-h-none lg:border-l lg:border-t-0 [@media(max-height:34rem)_and_(min-width:40rem)]:max-h-none [@media(max-height:34rem)_and_(min-width:40rem)]:border-l [@media(max-height:34rem)_and_(min-width:40rem)]:border-t-0 [@media(max-height:34rem)_and_(min-width:40rem)]:overflow-y-auto"
 				>
 					<div
 						id="photo-inspector-content"

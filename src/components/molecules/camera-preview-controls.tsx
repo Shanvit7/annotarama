@@ -6,15 +6,11 @@ import {
 	Zap,
 	ZapOff,
 } from "lucide-react";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { CAMERA_STATUS, type CameraStatus } from "@/hooks/use-camera";
 
 type CameraPreviewControlsProps = {
 	status: CameraStatus;
+	isPhotoProcessing: boolean;
 	canSwitchCamera: boolean;
 	torchSupported: boolean;
 	torchEnabled: boolean;
@@ -38,7 +34,7 @@ export const CapturingOverlay = () => (
 			<div className="grid size-16 place-items-center rounded-full border-2 border-surface/80 bg-secondary/50 shadow-lg">
 				<LoaderCircle aria-hidden="true" className="size-8 animate-spin" />
 			</div>
-			<p className="m-0 text-medium font-semibold">Saving photo…</p>
+			<p className="m-0 text-medium font-semibold">Capturing photo…</p>
 			<p className="m-0 text-sm">Hold camera steady.</p>
 		</div>
 	</output>
@@ -96,110 +92,84 @@ const LiveCameraButtons = ({
 }: LiveCameraButtonsProps) => (
 	<div className="absolute inset-x-0 bottom-3 z-10 flex justify-center px-3">
 		<div className="flex items-center gap-5 rounded-full bg-secondary/85 p-2 text-surface">
-			<Tooltip>
-				<TooltipTrigger asChild>
-					<button
-						type="button"
-						onClick={onStop}
-						aria-label="Stop camera"
-						className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-					>
-						<Square aria-hidden="true" className="size-5" />
-					</button>
-				</TooltipTrigger>
-				<TooltipContent>Stop camera</TooltipContent>
-			</Tooltip>
-			<Tooltip>
-				<TooltipTrigger asChild>
-					<button
-						type="button"
-						onClick={onCapture}
-						aria-label="Capture photo"
-						className="grid size-16 cursor-pointer place-items-center rounded-full border-4 border-surface bg-surface/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-surface/40"
-					>
-						<span
-							aria-hidden="true"
-							className="size-12 rounded-full bg-surface"
-						/>
-					</button>
-				</TooltipTrigger>
-				<TooltipContent>Capture photo</TooltipContent>
-			</Tooltip>
+			<button
+				type="button"
+				onClick={onStop}
+				aria-label="Stop camera"
+				className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+			>
+				<Square aria-hidden="true" className="size-5" />
+			</button>
+			<button
+				type="button"
+				onClick={onCapture}
+				aria-label="Capture photo"
+				className="grid size-16 cursor-pointer place-items-center rounded-full border-4 border-surface bg-surface/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-surface/40"
+			>
+				<span aria-hidden="true" className="size-12 rounded-full bg-surface" />
+			</button>
 			{canSwitchCamera && (
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<button
-							type="button"
-							onClick={onSwitchCamera}
-							aria-label="Switch camera"
-							className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-						>
-							<SwitchCamera aria-hidden="true" className="size-5" />
-						</button>
-					</TooltipTrigger>
-					<TooltipContent>Switch camera</TooltipContent>
-				</Tooltip>
+				<button
+					type="button"
+					onClick={onSwitchCamera}
+					aria-label="Switch camera"
+					className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+				>
+					<SwitchCamera aria-hidden="true" className="size-5" />
+				</button>
 			)}
 			{torchSupported && (
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<button
-							type="button"
-							onClick={onTorch}
-							disabled={torchPending}
-							aria-busy={torchPending}
-							aria-pressed={torchEnabled}
-							aria-label={
-								torchPending
-									? `Turning torch ${torchEnabled ? "off" : "on"}`
-									: torchEnabled
-										? "Turn torch off"
-										: "Turn torch on"
-							}
-							className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-70"
-						>
-							{torchPending ? (
-								<LoaderCircle
-									aria-hidden="true"
-									className="size-5 animate-spin"
-								/>
-							) : torchEnabled ? (
-								<Zap aria-hidden="true" className="size-5" />
-							) : (
-								<ZapOff aria-hidden="true" className="size-5" />
-							)}
-						</button>
-					</TooltipTrigger>
-					<TooltipContent>
-						{torchPending
-							? `Turning torch ${torchEnabled ? "off" : "on"}…`
+				<button
+					type="button"
+					onClick={onTorch}
+					disabled={torchPending}
+					aria-busy={torchPending}
+					aria-pressed={torchEnabled}
+					aria-label={
+						torchPending
+							? `Turning torch ${torchEnabled ? "off" : "on"}`
 							: torchEnabled
 								? "Turn torch off"
-								: "Turn torch on"}
-					</TooltipContent>
-				</Tooltip>
+								: "Turn torch on"
+					}
+					className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-70"
+				>
+					{torchPending ? (
+						<LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
+					) : torchEnabled ? (
+						<Zap aria-hidden="true" className="size-5" />
+					) : (
+						<ZapOff aria-hidden="true" className="size-5" />
+					)}
+				</button>
 			)}
 		</div>
 	</div>
 );
 
 const PhotoReviewButtons = ({
+	isPhotoProcessing,
 	onRetake,
 	onContinueToAnnotate,
-}: Pick<CameraPreviewControlsProps, "onRetake" | "onContinueToAnnotate">) => (
+}: Pick<
+	CameraPreviewControlsProps,
+	"isPhotoProcessing" | "onRetake" | "onContinueToAnnotate"
+>) => (
 	<div className="absolute inset-x-0 bottom-3 z-10 flex justify-center px-3">
 		<div className="inline-flex items-center gap-2 rounded-full bg-secondary/85 p-2 text-surface">
 			<button
 				type="button"
+				disabled={isPhotoProcessing}
 				onClick={onRetake}
-				className="min-h-12 cursor-pointer rounded-full border border-surface/30 px-4 text-sm font-medium text-surface transition-colors hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+				className="min-h-12 cursor-pointer rounded-full border border-surface/30 px-4 text-sm font-medium text-surface transition-colors hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60"
 			>
 				Retake photo
 			</button>
 			<button
 				type="button"
+				disabled={isPhotoProcessing}
 				onClick={onContinueToAnnotate}
-				className="min-h-12 cursor-pointer rounded-full bg-primary px-4 text-sm font-semibold text-surface transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+				className="min-h-12 cursor-pointer rounded-full bg-primary px-4 text-sm font-semibold text-surface transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60"
 			>
 				Continue to annotate
 			</button>
@@ -209,6 +179,7 @@ const PhotoReviewButtons = ({
 
 export const CameraPreviewControls = ({
 	status,
+	isPhotoProcessing,
 	isReviewingPhoto,
 	onRetake,
 	onContinueToAnnotate,
@@ -225,6 +196,7 @@ export const CameraPreviewControls = ({
 	if (status === CAMERA_STATUS.captured) {
 		return isReviewingPhoto ? (
 			<PhotoReviewButtons
+				isPhotoProcessing={isPhotoProcessing}
 				onRetake={onRetake}
 				onContinueToAnnotate={onContinueToAnnotate}
 			/>

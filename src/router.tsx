@@ -8,7 +8,7 @@ import { APP_BASE_PATH } from "@/lib/constants";
 import { logger } from "@/lib/logger";
 import { routeTree } from "@/routeTree.gen";
 
-export function getRouter() {
+export const getRouter = () => {
 	const router = createTanStackRouter({
 		basepath: APP_BASE_PATH,
 		routeTree,
@@ -25,7 +25,7 @@ export function getRouter() {
 	});
 
 	return router;
-}
+};
 
 declare module "@tanstack/react-router" {
 	interface Register {

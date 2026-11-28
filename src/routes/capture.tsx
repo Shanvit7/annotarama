@@ -1,14 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PhotoDraftCleanup } from "@/components/molecules/photo-draft-cleanup";
 import { CameraCapture } from "@/components/organisms/camera-capture/index";
 import { seoHead } from "@/lib/seo";
 
-const CapturePage = () => (
-	<>
-		<PhotoDraftCleanup />
-		<CameraCapture />
-	</>
-);
+const CapturePage = () => <CameraCapture />;
 
 export const Route = createFileRoute("/capture")({
 	head: () =>
