@@ -4,6 +4,7 @@ import { toast } from "@yusufceng1z/ding-react";
 import { useEffect, useState } from "react";
 import { ArrowButton } from "@/components/atoms/arrow-button";
 import { AnnotationConfirmation } from "@/components/molecules/annotation-confirmation";
+import { PhotoDraftCleanup } from "@/components/molecules/photo-draft-cleanup";
 import { PhotoRestorePlaceholder } from "@/components/organisms/camera-capture/photo-restore-placeholder";
 import { CapturedPhotoSummary } from "@/components/organisms/camera-live-quality";
 import { ImageAnnotationEditor } from "@/components/organisms/image-annotation-editor";
@@ -16,6 +17,7 @@ import {
 	PHOTO_DRAFT_STATUS,
 	type PhotoDraftStatus,
 } from "@/lib/photo-drafts";
+import { seoHead } from "@/lib/seo";
 
 const formatFileSize = (bytes: number) => {
 	if (bytes < 1_000) return `${bytes} B`;
@@ -124,6 +126,7 @@ const AnnotatePage = () => {
 
 	return (
 		<div className="flex h-dvh min-h-0 flex-col bg-surface">
+			<PhotoDraftCleanup />
 			<header className="flex h-14 shrink-0 items-center border-b border-border/60 px-4">
 				<ArrowButton
 					text="Back to capture"
@@ -173,4 +176,13 @@ const AnnotatePage = () => {
 	);
 };
 
-export const Route = createFileRoute("/annotate")({ component: AnnotatePage });
+export const Route = createFileRoute("/annotate")({
+	head: () =>
+		seoHead({
+			title: "Annotate a photo — Annotarama",
+			description: "Label the details on your captured photo.",
+			path: "/annotate",
+			noindex: true,
+		}),
+	component: AnnotatePage,
+});

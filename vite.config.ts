@@ -14,6 +14,8 @@ const config = defineConfig({
 	plugins: [
 		tanstackStart({
 			router: { basepath: routerBasePath },
+			// GitHub Pages serves 404.html for unknown paths.
+			pages: [{ path: "/404" }],
 			prerender: { enabled: true, crawlLinks: true },
 		}),
 		viteReact(),
