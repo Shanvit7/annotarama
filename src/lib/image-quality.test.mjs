@@ -461,6 +461,17 @@ test("camera that never produces its first frame becomes unavailable, then recov
 	assert.equal(f.latest().unavailable, false);
 });
 
+test("timer fallback recovers when native frame callbacks stop", (t) => {
+	const f = fixture(t);
+	f.frames.clear();
+	for (let i = 0; i < 4; i++) {
+		f.video.currentTime += 0.2;
+		f.poll(200);
+	}
+	assert.equal(f.latest().stability, "good");
+	assert.ok(f.draws() >= 3);
+});
+
 test("timer fallback never recovers from a frozen frame until media time advances", (t) => {
 	const f = fixture(t, false);
 	for (let i = 0; i < 4; i++) f.frame();

@@ -117,7 +117,7 @@ const CapturedPhotoPreview = ({
 						width={photo.width}
 						height={photo.height}
 						alt=""
-						className="absolute inset-0 size-full scale-105 object-cover blur-sm"
+						className="absolute inset-0 size-full scale-105 object-contain blur-sm"
 					/>
 				)}
 				<CapturingOverlay />
@@ -144,7 +144,7 @@ const CapturedPhotoPreview = ({
 						width={photo.width}
 						height={photo.height}
 						alt="Captured scene"
-						className="absolute inset-0 size-full object-cover"
+						className="absolute inset-0 size-full object-contain"
 					/>
 					{summary}
 				</>
@@ -175,7 +175,7 @@ const getPreviewFrameClass = (
 	isCaptured: boolean,
 	liveBorderClass: string,
 ) =>
-	`relative overflow-hidden text-center ${isLive ? `h-full w-full max-w-full flex-1 border-2 ${liveBorderClass} min-h-40 xl:aspect-video xl:w-auto xl:flex-none xl:rounded-2xl` : "flex min-h-0 flex-1 flex-col"} ${isCaptured ? "bg-surface" : isLive ? "bg-transparent text-surface" : "bg-secondary text-surface xl:rounded-2xl"}`;
+	`relative overflow-hidden text-center ${isLive ? `h-full w-full max-w-full flex-1 border-2 ${liveBorderClass} min-h-40` : "flex min-h-0 flex-1 flex-col"} ${isCaptured ? "bg-surface" : isLive ? "bg-secondary text-surface" : "bg-secondary text-surface"}`;
 
 const CameraFocusGuide = ({ isLive }: { isLive: boolean }) =>
 	isLive && (
@@ -228,8 +228,8 @@ const CapturePreviewFrame = ({
 				aria-label="Live camera preview"
 				aria-hidden={!isLive}
 				className={
-					isLive
-						? `absolute inset-0 size-full object-cover ${camera.status === "capturing" ? "scale-105 blur-sm" : ""}`
+					isLive || camera.status === "capturing"
+						? `absolute inset-0 size-full object-contain ${camera.status === "capturing" ? "scale-105 blur-sm" : ""}`
 						: "hidden"
 				}
 			/>
@@ -261,6 +261,7 @@ const CapturePreviewFrame = ({
 				canSwitchCamera={camera.canSwitchCamera}
 				torchSupported={camera.torchSupported}
 				torchEnabled={camera.torchEnabled}
+				torchPending={camera.torchPending}
 				onStart={() => void camera.startCamera()}
 				onCapture={onCapture}
 				onSwitchCamera={() => void camera.switchCamera()}
@@ -285,7 +286,7 @@ const CaptureWorkspace = (props: CaptureWorkspaceProps) => {
 						? "Annotate photo"
 						: "Capture an image"
 			}
-			className={`relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] overflow-hidden ${isCaptured ? "bg-surface" : isLive ? "bg-transparent xl:rounded-2xl" : "bg-secondary xl:rounded-2xl"}`}
+			className={`relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] overflow-hidden ${isCaptured ? "bg-surface" : isLive ? "bg-transparent" : "bg-secondary"}`}
 		>
 			<div
 				data-capture-workspace
@@ -307,9 +308,7 @@ export const CaptureMain = ({
 	isRestoring,
 	...workspace
 }: CaptureMainProps) => (
-	<main
-		className={`mx-auto grid min-h-0 w-full min-w-0 ${workspace.isCaptured || workspace.isLive || isRestoring ? "max-w-none" : "max-w-none xl:max-w-5xl"}`}
-	>
+	<main className="mx-auto grid min-h-0 w-full min-w-0">
 		{isRestoring ? (
 			<PhotoRestorePlaceholder />
 		) : (
