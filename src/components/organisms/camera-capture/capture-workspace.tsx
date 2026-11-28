@@ -11,7 +11,11 @@ import {
 } from "@/components/organisms/camera-live-quality";
 import { ImageAnnotationEditor } from "@/components/organisms/image-annotation-editor";
 import { CAMERA_STATUS, type useCamera } from "@/hooks/use-camera";
-import { type LiveQuality, QUALITY_STATUS } from "@/lib/image-quality";
+import {
+	type CapturedPhotoQuality,
+	type LiveQuality,
+	QUALITY_STATUS,
+} from "@/lib/image-quality";
 import type { PhotoDraftStatus } from "@/lib/photo-drafts";
 
 const formatFileSize = (bytes: number) => {
@@ -28,7 +32,8 @@ type CaptureWorkspaceProps = {
 	isCaptured: boolean;
 	isReviewingPhoto: boolean;
 	liveQuality: LiveQuality;
-	qualityAtCapture: LiveQuality | null;
+	photoQuality: CapturedPhotoQuality | null;
+	isAnalyzingPhoto: boolean;
 	liveBorderClass: string;
 	photoUrl: string | null;
 	draftId: string | null;
@@ -46,11 +51,13 @@ const LiveQualityOverlay = ({
 	quality,
 	torchSupported,
 	torchEnabled,
+	torchPending,
 }: {
 	isLive: boolean;
 	quality: LiveQuality;
 	torchSupported: boolean;
 	torchEnabled: boolean;
+	torchPending: boolean;
 }) => {
 	if (!isLive) return null;
 	if (quality.unavailable || quality.overall !== QUALITY_STATUS.good) {
@@ -59,6 +66,7 @@ const LiveQualityOverlay = ({
 				quality={quality}
 				torchSupported={torchSupported}
 				torchEnabled={torchEnabled}
+				torchPending={torchPending}
 			/>
 		);
 	}
@@ -89,8 +97,8 @@ const CapturedPhotoPreview = ({
 	isPhotoSaving,
 	draftStatus,
 	setDraftStatus,
-	qualityAtCapture,
-	liveQuality,
+	photoQuality,
+	isAnalyzingPhoto,
 	onRetake,
 }: Pick<
 	CaptureWorkspaceProps,
@@ -102,8 +110,8 @@ const CapturedPhotoPreview = ({
 	| "isPhotoSaving"
 	| "draftStatus"
 	| "setDraftStatus"
-	| "qualityAtCapture"
-	| "liveQuality"
+	| "photoQuality"
+	| "isAnalyzingPhoto"
 	| "onRetake"
 > & {
 	photo: ReturnType<typeof useCamera>["photo"];
@@ -118,7 +126,7 @@ const CapturedPhotoPreview = ({
 						width={photo.width}
 						height={photo.height}
 						alt=""
-						className="absolute inset-0 size-full scale-105 object-cover md:object-contain blur-sm"
+						className="absolute inset-0 size-full object-contain blur-sm"
 					/>
 				)}
 				<CapturingOverlay />
@@ -128,7 +136,8 @@ const CapturedPhotoPreview = ({
 	if (photoUrl && photo) {
 		const summary = (
 			<CapturedPhotoSummary
-				quality={qualityAtCapture ?? liveQuality}
+				quality={photoQuality}
+				isAnalyzing={isAnalyzingPhoto}
 				onRetake={isReviewingPhoto ? undefined : onRetake}
 				variant={isReviewingPhoto ? "overlay" : "panel"}
 				width={photo.width}
@@ -145,7 +154,7 @@ const CapturedPhotoPreview = ({
 						width={photo.width}
 						height={photo.height}
 						alt="Captured scene"
-						className="absolute inset-0 size-full object-cover md:object-contain"
+						className="absolute inset-0 size-full object-contain"
 					/>
 					{summary}
 				</>
@@ -212,7 +221,8 @@ const CapturePreviewFrame = ({
 	isPhotoSaving,
 	draftStatus,
 	setDraftStatus,
-	qualityAtCapture,
+	photoQuality,
+	isAnalyzingPhoto,
 	onRetake,
 	onCapture,
 	onContinueToAnnotate,
@@ -240,6 +250,7 @@ const CapturePreviewFrame = ({
 				quality={liveQuality}
 				torchSupported={camera.torchSupported}
 				torchEnabled={camera.torchEnabled}
+				torchPending={camera.torchPending}
 			/>
 			<IdleCameraBackdrop isLive={isLive} isCaptured={isCaptured} />
 			<CapturedPhotoPreview
@@ -252,12 +263,13 @@ const CapturePreviewFrame = ({
 				isPhotoSaving={isPhotoSaving}
 				draftStatus={draftStatus}
 				setDraftStatus={setDraftStatus}
-				qualityAtCapture={qualityAtCapture}
-				liveQuality={liveQuality}
+				photoQuality={photoQuality}
+				isAnalyzingPhoto={isAnalyzingPhoto}
 				onRetake={onRetake}
 			/>
 			<CameraPreviewControls
 				status={camera.status}
+				isPhotoProcessing={isAnalyzingPhoto || isPhotoSaving}
 				isReviewingPhoto={isReviewingPhoto}
 				canSwitchCamera={camera.canSwitchCamera}
 				torchSupported={camera.torchSupported}

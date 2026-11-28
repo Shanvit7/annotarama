@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { logger } from "@/lib/logger";
 import { encodePhoto } from "@/lib/worker";
-import { logger } from "../lib/logger.ts";
 
 export const CAMERA_STATUS = {
 	idle: "idle",
@@ -44,6 +44,14 @@ type TorchCapabilities = MediaTrackCapabilities & { torch?: boolean };
 type TorchConstraints = MediaTrackConstraints & {
 	advanced?: Array<MediaTrackConstraintSet & { torch?: boolean }>;
 };
+type CameraTrackConstraints = MediaTrackConstraints & {
+	resizeMode?: ConstrainDOMString;
+};
+type PhotoResolutionCapabilities = {
+	imageWidth?: { max?: number };
+	imageHeight?: { max?: number };
+};
+type PhotoResolution = { width: number; height: number };
 
 const stopTracks = (stream: MediaStream) => {
 	stream.getTracks().forEach((track) => {
@@ -53,9 +61,17 @@ const stopTracks = (stream: MediaStream) => {
 
 export const getMaxResolution = (
 	capabilities: MediaTrackCapabilities | undefined,
-): { width: number; height: number } | null => {
+): PhotoResolution | null => {
 	const width = capabilities?.width?.max ?? 0;
 	const height = capabilities?.height?.max ?? 0;
+	return width > 0 && height > 0 ? { width, height } : null;
+};
+
+export const getMaxPhotoResolution = (
+	capabilities: PhotoResolutionCapabilities | undefined,
+): PhotoResolution | null => {
+	const width = capabilities?.imageWidth?.max ?? 0;
+	const height = capabilities?.imageHeight?.max ?? 0;
 	return width > 0 && height > 0 ? { width, height } : null;
 };
 
@@ -67,7 +83,11 @@ const captureNativePhoto = async (track: MediaStreamTrack) => {
 			ImageCapture?: new (
 				track: MediaStreamTrack,
 			) => {
-				takePhoto: () => Promise<Blob>;
+				takePhoto: (settings?: {
+					imageWidth: number;
+					imageHeight: number;
+				}) => Promise<Blob>;
+				getPhotoCapabilities?: () => Promise<PhotoResolutionCapabilities>;
 			};
 		}
 	).ImageCapture;
@@ -77,7 +97,30 @@ const captureNativePhoto = async (track: MediaStreamTrack) => {
 
 	let bitmap: ImageBitmap;
 	try {
-		const nativeBlob = await new ImageCaptureCtor(track).takePhoto();
+		const imageCapture = new ImageCaptureCtor(track);
+		let photoResolution: PhotoResolution | null = null;
+		try {
+			photoResolution = getMaxPhotoResolution(
+				await imageCapture.getPhotoCapabilities?.(),
+			);
+		} catch (capabilitiesError) {
+			logger.warn("Could not read maximum photo resolution", capabilitiesError);
+		}
+
+		let nativeBlob: Blob;
+		if (photoResolution) {
+			try {
+				nativeBlob = await imageCapture.takePhoto({
+					imageWidth: photoResolution.width,
+					imageHeight: photoResolution.height,
+				});
+			} catch (settingsError) {
+				logger.warn("Maximum photo settings unavailable", settingsError);
+				nativeBlob = await imageCapture.takePhoto();
+			}
+		} else {
+			nativeBlob = await imageCapture.takePhoto();
+		}
 		// Bake EXIF rotation into pixels so annotation coordinates match what is on screen.
 		bitmap = await createImageBitmap(nativeBlob, {
 			imageOrientation: "from-image",
@@ -286,7 +329,8 @@ export const useCamera = () => {
 							: { facingMode: { ideal: "environment" } }),
 						width: { ideal: 3840 },
 						height: { ideal: 2160 },
-					},
+						resizeMode: { ideal: "none" },
+					} as CameraTrackConstraints,
 				});
 			} catch (cameraError) {
 				if (requestId !== requestIdRef.current) return;
@@ -313,6 +357,42 @@ export const useCamera = () => {
 				);
 				setStatus(CAMERA_STATUS.error);
 				return;
+			}
+
+			let maxResolution: PhotoResolution | null = null;
+			let currentSettings: MediaTrackSettings | undefined;
+			try {
+				maxResolution = getMaxResolution(
+					track.getCapabilities?.() as MediaTrackCapabilities | undefined,
+				);
+				currentSettings = track.getSettings?.();
+			} catch (capabilitiesError) {
+				logger.warn(
+					"Could not read maximum preview resolution",
+					capabilitiesError,
+				);
+			}
+			if (
+				maxResolution &&
+				(currentSettings?.width !== maxResolution.width ||
+					currentSettings?.height !== maxResolution.height)
+			) {
+				try {
+					await track.applyConstraints({
+						width: { ideal: maxResolution.width },
+						height: { ideal: maxResolution.height },
+						resizeMode: { ideal: "none" },
+					} as CameraTrackConstraints);
+				} catch (resolutionError) {
+					logger.warn(
+						"Could not request maximum preview resolution; keeping current mode",
+						resolutionError,
+					);
+				}
+				if (requestId !== requestIdRef.current) {
+					stopTracks(stream);
+					return;
+				}
 			}
 
 			streamRef.current = stream;

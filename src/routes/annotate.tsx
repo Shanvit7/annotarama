@@ -4,7 +4,6 @@ import { toast } from "@yusufceng1z/ding-react";
 import { useEffect, useState } from "react";
 import { ArrowButton } from "@/components/atoms/arrow-button";
 import { AnnotationConfirmation } from "@/components/molecules/annotation-confirmation";
-import { PhotoDraftCleanup } from "@/components/molecules/photo-draft-cleanup";
 import { PhotoRestorePlaceholder } from "@/components/organisms/camera-capture/photo-restore-placeholder";
 import { CapturedPhotoSummary } from "@/components/organisms/camera-live-quality";
 import { ImageAnnotationEditor } from "@/components/organisms/image-annotation-editor";
@@ -116,7 +115,7 @@ const AnnotatePage = () => {
 
 	const photoDetails = draft ? (
 		<CapturedPhotoSummary
-			quality={draft.qualityAtCapture}
+			quality={draft.photoQuality ?? null}
 			width={draft.width}
 			height={draft.height}
 			fileSize={formatFileSize(draft.blob.size)}
@@ -126,7 +125,6 @@ const AnnotatePage = () => {
 
 	return (
 		<div className="flex h-dvh min-h-0 flex-col bg-surface">
-			<PhotoDraftCleanup />
 			<header className="flex h-14 shrink-0 items-center border-b border-border/60 px-4">
 				<ArrowButton
 					text="Back to capture"

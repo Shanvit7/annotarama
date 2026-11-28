@@ -34,6 +34,16 @@ export type QualityChecks = {
 	stability: QualityStatus;
 	lightingDirection: LightingDirection;
 };
+export type CapturedPhotoQuality = Pick<
+	QualityChecks,
+	"focus" | "lighting" | "lightingDirection"
+>;
+
+export const unknownCapturedPhotoQuality: CapturedPhotoQuality = {
+	focus: QUALITY_STATUS.unknown,
+	lighting: QUALITY_STATUS.unknown,
+	lightingDirection: "unknown",
+};
 export type LiveQuality = QualityChecks & {
 	overall: QualityStatus;
 	preview: { width: number; height: number } | null;
@@ -135,10 +145,12 @@ export const assessPhoto = ({
 	width,
 	height,
 	bytes,
+	quality,
 }: {
 	width: number;
 	height: number;
 	bytes: number;
+	quality: CapturedPhotoQuality | null;
 }): PhotoAssessment => {
 	if (
 		!Number.isFinite(width) ||
@@ -157,29 +169,71 @@ export const assessPhoto = ({
 	}
 
 	const megapixels = (width * height) / 1_000_000;
-	const resolution =
-		megapixels < 1
-			? QUALITY_STATUS.poor
-			: megapixels < 2
-				? QUALITY_STATUS.warning
-				: QUALITY_STATUS.good;
+	let resolution: QualityStatus;
+	switch (true) {
+		case megapixels < 1:
+			resolution = QUALITY_STATUS.poor;
+			break;
+		case megapixels < 2:
+			resolution = QUALITY_STATUS.warning;
+			break;
+		default:
+			resolution = QUALITY_STATUS.good;
+	}
 	const fileSize =
 		bytes < 100_000 ? QUALITY_STATUS.warning : QUALITY_STATUS.good;
-	const overall =
-		resolution === QUALITY_STATUS.poor
-			? QUALITY_STATUS.poor
-			: resolution === QUALITY_STATUS.warning ||
-					fileSize === QUALITY_STATUS.warning
-				? QUALITY_STATUS.warning
-				: QUALITY_STATUS.good;
-	const advice =
-		resolution === QUALITY_STATUS.poor
-			? "Low resolution — use a higher-resolution camera for more detail."
-			: resolution === QUALITY_STATUS.warning
-				? "Resolution is limited — retake if you need fine detail."
-				: fileSize === QUALITY_STATUS.warning
-					? "File is unusually small — check image detail before annotating."
-					: null;
+	const statuses = [
+		resolution,
+		fileSize,
+		quality?.focus ?? QUALITY_STATUS.unknown,
+		quality?.lighting ?? QUALITY_STATUS.unknown,
+	];
+	let overall: QualityStatus;
+	switch (true) {
+		case statuses.includes(QUALITY_STATUS.poor):
+			overall = QUALITY_STATUS.poor;
+			break;
+		case statuses.includes(QUALITY_STATUS.warning):
+			overall = QUALITY_STATUS.warning;
+			break;
+		case statuses.includes(QUALITY_STATUS.unknown):
+			overall = QUALITY_STATUS.unknown;
+			break;
+		default:
+			overall = QUALITY_STATUS.good;
+	}
+	let advice: string | null;
+	switch (true) {
+		case resolution === QUALITY_STATUS.poor:
+			advice =
+				"Low resolution — use a higher-resolution camera for more detail.";
+			break;
+		case quality?.focus === QUALITY_STATUS.poor:
+			advice = "Photo looks soft — retake if fine detail matters.";
+			break;
+		case quality?.lighting === QUALITY_STATUS.poor:
+			advice = "Photo lighting may hide detail — adjust the light and retake.";
+			break;
+		case resolution === QUALITY_STATUS.warning:
+			advice = "Resolution is limited — retake if you need fine detail.";
+			break;
+		case fileSize === QUALITY_STATUS.warning:
+			advice =
+				"File is unusually small — check image detail before annotating.";
+			break;
+		case quality?.focus === QUALITY_STATUS.warning:
+			advice = "Photo may look soft — retake if fine detail matters.";
+			break;
+		case quality?.lighting === QUALITY_STATUS.warning:
+			advice = "Photo lighting may hide detail — adjust the light and retake.";
+			break;
+		case overall === QUALITY_STATUS.unknown:
+			advice =
+				"Sharpness or lighting could not be checked. Inspect the photo before annotating.";
+			break;
+		default:
+			advice = null;
+	}
 
 	return { resolution, fileSize, overall, advice };
 };
@@ -199,42 +253,67 @@ export const classifyQuality = (
 	const { meanLuma, darkFraction, brightFraction, laplacianVariance } = metrics;
 	const dark = meanLuma < 60 || darkFraction >= 0.1;
 	const bright = meanLuma > 195 || brightFraction >= 0.1;
-	const lighting =
-		meanLuma < 40 ||
-		meanLuma > 220 ||
-		darkFraction > 0.25 ||
-		brightFraction > 0.25
-			? QUALITY_STATUS.poor
-			: dark || bright
-				? QUALITY_STATUS.warning
-				: QUALITY_STATUS.good;
-	return {
-		focus:
-			laplacianVariance === null
-				? QUALITY_STATUS.unknown
-				: laplacianVariance > 150
-					? QUALITY_STATUS.good
-					: laplacianVariance >= 60
-						? QUALITY_STATUS.warning
-						: QUALITY_STATUS.poor,
-		lighting,
-		lightingDirection:
-			dark && bright
-				? LIGHTING_DIRECTION.mixed
-				: dark
-					? LIGHTING_DIRECTION.dark
-					: bright
-						? LIGHTING_DIRECTION.bright
-						: LIGHTING_DIRECTION.balanced,
-		stability:
-			motion === null
-				? QUALITY_STATUS.unknown
-				: motion < 3
-					? QUALITY_STATUS.good
-					: motion <= 8
-						? QUALITY_STATUS.warning
-						: QUALITY_STATUS.poor,
-	};
+	let lighting: QualityStatus;
+	switch (true) {
+		case meanLuma < 40 ||
+			meanLuma > 220 ||
+			darkFraction > 0.25 ||
+			brightFraction > 0.25:
+			lighting = QUALITY_STATUS.poor;
+			break;
+		case dark || bright:
+			lighting = QUALITY_STATUS.warning;
+			break;
+		default:
+			lighting = QUALITY_STATUS.good;
+	}
+
+	let focus: QualityStatus;
+	switch (true) {
+		case laplacianVariance === null:
+			focus = QUALITY_STATUS.unknown;
+			break;
+		case typeof laplacianVariance === "number" && laplacianVariance > 150:
+			focus = QUALITY_STATUS.good;
+			break;
+		case typeof laplacianVariance === "number" && laplacianVariance >= 60:
+			focus = QUALITY_STATUS.warning;
+			break;
+		default:
+			focus = QUALITY_STATUS.poor;
+	}
+
+	let lightingDirection: LightingDirection;
+	switch (true) {
+		case dark && bright:
+			lightingDirection = LIGHTING_DIRECTION.mixed;
+			break;
+		case dark:
+			lightingDirection = LIGHTING_DIRECTION.dark;
+			break;
+		case bright:
+			lightingDirection = LIGHTING_DIRECTION.bright;
+			break;
+		default:
+			lightingDirection = LIGHTING_DIRECTION.balanced;
+	}
+
+	let stability: QualityStatus;
+	switch (true) {
+		case motion === null:
+			stability = QUALITY_STATUS.unknown;
+			break;
+		case typeof motion === "number" && motion < 3:
+			stability = QUALITY_STATUS.good;
+			break;
+		case typeof motion === "number" && motion <= 8:
+			stability = QUALITY_STATUS.warning;
+			break;
+		default:
+			stability = QUALITY_STATUS.poor;
+	}
+
+	return { focus, lighting, lightingDirection, stability };
 };
 
 // Experimental thresholds: calibrate with the same longest-side 320px preprocessing.

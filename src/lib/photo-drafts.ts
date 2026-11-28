@@ -1,7 +1,7 @@
 import type { ImageAnnotation } from "@annotorious/react";
 import Dexie, { type Table } from "dexie";
 import type { CapturedPhoto } from "@/hooks/use-camera";
-import type { LiveQuality } from "@/lib/image-quality";
+import type { CapturedPhotoQuality } from "@/lib/image-quality";
 import { logger } from "@/lib/logger";
 
 const SESSION_KEY = "annotarama:photo-session";
@@ -29,7 +29,7 @@ export type PhotoDraftStage =
 type PhotoDraft = CapturedPhoto & {
 	id: string;
 	stage: PhotoDraftStage;
-	qualityAtCapture: LiveQuality;
+	photoQuality?: CapturedPhotoQuality;
 	annotations: ImageAnnotation[];
 	updatedAt: number;
 };
@@ -116,13 +116,13 @@ export const loadPhotoDraft = (id: string) => database.drafts.get(id);
 export const savePhotoDraft = async (
 	id: string,
 	photo: CapturedPhoto,
-	qualityAtCapture: LiveQuality,
+	photoQuality: CapturedPhotoQuality,
 ) => {
 	await database.drafts.put({
 		...photo,
 		id,
 		stage: PHOTO_DRAFT_STAGE.review,
-		qualityAtCapture,
+		photoQuality,
 		annotations: [],
 		updatedAt: Date.now(),
 	});

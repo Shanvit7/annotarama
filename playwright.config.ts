@@ -5,7 +5,8 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: Boolean(process.env.CI),
 	retries: 0,
-	workers: process.env.CI ? 1 : undefined,
+	// Camera + IndexedDB flows need serial execution to keep restore checks deterministic.
+	workers: 1,
 	reporter: process.env.CI ? "github" : "list",
 	use: {
 		...devices["Desktop Chrome"],

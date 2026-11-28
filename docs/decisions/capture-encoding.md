@@ -3,6 +3,26 @@
 What happens between pressing **Capture** and seeing the photo, and why the JPEG
 work now runs on a worker thread.
 
+## Why we use still-photo capture
+
+Our objective is to capture the highest practical image resolution supported by
+the device and browser. The app therefore asks the camera for a still photo with
+`ImageCapture.takePhoto()` as its primary method. A camera’s still-photo image
+can have more detail than its live preview, which is what matters when we want
+to keep the captured image as detailed as practical for inspection and
+annotation.
+
+The trade-off is time: the camera may need to prepare and process a still photo,
+so capture can take longer than grabbing a frame already visible in the preview.
+If still-photo capture is unavailable or fails, the app falls back to capturing
+the live preview frame. That keeps capture working, but the frame may have less
+detail. `ImageCapture.grabFrame()` is another way to get a live frame; it does
+not provide the still-photo resolution advantage we chose `takePhoto()` for.
+
+In short: we chose the still-photo path to match the resolution objective, and
+accept some extra capture time. The faster preview-frame path is our fallback,
+not our primary method.
+
 ## The short version
 
 Before, the app squeezed the photo into a JPEG on the same thread that draws the

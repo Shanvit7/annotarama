@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import { test } from "node:test";
 import {
 	analysisSize,
@@ -12,23 +11,9 @@ import {
 	qualitySuggestion,
 	rgbaToGray,
 	unknownChecks,
-} from "./image-quality.ts";
+} from "@/lib/image-quality.ts";
 
-// Match the app's extensionless TS imports without adding a test dependency.
-registerHooks({
-	resolve: (specifier, context, next) => {
-		const isSamplerImport = context.parentURL?.endsWith(
-			"/live-quality-sampler.ts",
-		);
-		const target =
-			isSamplerImport &&
-			(specifier === "./image-quality" || specifier === "@/lib/image-quality")
-				? "./image-quality.ts"
-				: specifier;
-		return next(target, context);
-	},
-});
-const { startLiveQuality } = await import("./live-quality-sampler.ts");
+const { startLiveQuality } = await import("@/lib/live-quality-sampler.ts");
 const balanced = {
 	meanLuma: 120,
 	darkFraction: 0,
@@ -37,34 +22,97 @@ const balanced = {
 };
 const classify = (patch = {}, motion = 0) =>
 	classifyQuality({ ...balanced, ...patch }, motion);
+const goodPhotoQuality = {
+	focus: "good",
+	lighting: "good",
+	lightingDirection: "balanced",
+};
 
 test("photo assessment applies resolution and file-size thresholds", () => {
-	assert.deepEqual(assessPhoto({ width: 999, height: 1000, bytes: 100_000 }), {
-		resolution: "poor",
-		fileSize: "good",
-		overall: "poor",
-		advice: "Low resolution — use a higher-resolution camera for more detail.",
-	});
+	assert.deepEqual(
+		assessPhoto({
+			width: 999,
+			height: 1000,
+			bytes: 100_000,
+			quality: goodPhotoQuality,
+		}),
+		{
+			resolution: "poor",
+			fileSize: "good",
+			overall: "poor",
+			advice:
+				"Low resolution — use a higher-resolution camera for more detail.",
+		},
+	);
 	assert.equal(
-		assessPhoto({ width: 1000, height: 1000, bytes: 100_000 }).overall,
+		assessPhoto({
+			width: 1000,
+			height: 1000,
+			bytes: 100_000,
+			quality: goodPhotoQuality,
+		}).overall,
 		"warning",
 	);
 	assert.equal(
-		assessPhoto({ width: 1414, height: 1414, bytes: 100_000 }).resolution,
+		assessPhoto({
+			width: 1414,
+			height: 1414,
+			bytes: 100_000,
+			quality: goodPhotoQuality,
+		}).resolution,
 		"warning",
 	);
-	assert.deepEqual(assessPhoto({ width: 1415, height: 1415, bytes: 99_999 }), {
-		resolution: "good",
-		fileSize: "warning",
-		overall: "warning",
-		advice: "File is unusually small — check image detail before annotating.",
-	});
-	assert.deepEqual(assessPhoto({ width: 2000, height: 1500, bytes: 100_000 }), {
-		resolution: "good",
-		fileSize: "good",
-		overall: "good",
-		advice: null,
-	});
+	assert.deepEqual(
+		assessPhoto({
+			width: 1415,
+			height: 1415,
+			bytes: 99_999,
+			quality: goodPhotoQuality,
+		}),
+		{
+			resolution: "good",
+			fileSize: "warning",
+			overall: "warning",
+			advice: "File is unusually small — check image detail before annotating.",
+		},
+	);
+	assert.deepEqual(
+		assessPhoto({
+			width: 2000,
+			height: 1500,
+			bytes: 100_000,
+			quality: goodPhotoQuality,
+		}),
+		{
+			resolution: "good",
+			fileSize: "good",
+			overall: "good",
+			advice: null,
+		},
+	);
+});
+
+test("saved-photo assessment combines image sharpness and lighting", () => {
+	const details = { width: 2000, height: 1500, bytes: 250_000 };
+	assert.equal(
+		assessPhoto({ ...details, quality: goodPhotoQuality }).overall,
+		"good",
+	);
+	assert.equal(
+		assessPhoto({
+			...details,
+			quality: { ...goodPhotoQuality, lighting: "warning" },
+		}).overall,
+		"warning",
+	);
+	assert.equal(
+		assessPhoto({
+			...details,
+			quality: { ...goodPhotoQuality, focus: "poor" },
+		}).overall,
+		"poor",
+	);
+	assert.equal(assessPhoto({ ...details, quality: null }).overall, "unknown");
 });
 
 test("invalid photo dimensions and byte counts return unknown assessment", () => {

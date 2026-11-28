@@ -34,10 +34,30 @@ await page.evaluate(() => {
 	context.fillStyle = "#354655";
 	context.fillText("DEMO · Inspection image", 40, 60);
 	setInterval(() => context.fillRect(0, 0, 1, 1), 50);
+	window.cameraQA = {};
 	navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(10);
 });
 const restored = await page.evaluate(() => [...document.querySelectorAll("button")].some((button) => button.textContent === "Retake photo"));
 await page.click(restored ? 'button:has-text("Retake photo")' : 'button:has-text("Start camera")');
+await page.waitForSelector('[aria-label="Capture photo"]');
+await page.evaluate(() => {
+	const cameraQA = window.cameraQA;
+	cameraQA.nativeDraftPut = IDBObjectStore.prototype.put;
+	cameraQA.failedDraftWrite = false;
+	IDBObjectStore.prototype.put = function (...args) {
+		if (!cameraQA.failedDraftWrite && this.transaction.db.name === "annotarama-photo-drafts") {
+			cameraQA.failedDraftWrite = true;
+			throw new DOMException("Storage unavailable fixture", "QuotaExceededError");
+		}
+		return cameraQA.nativeDraftPut.apply(this, args);
+	};
+});
+await page.click('[aria-label="Capture photo"]');
+await page.waitForSelector('[aria-label="Review photo"]');
+await page.waitForFunction(() => document.body.textContent.includes("This photo could not be saved for this tab."));
+assert.equal(await page.evaluate(() => window.cameraQA.failedDraftWrite), true, "simulated IndexedDB write failure reaches capture save");
+await page.evaluate(() => { IDBObjectStore.prototype.put = window.cameraQA.nativeDraftPut; });
+await page.click('button:has-text("Retake photo")');
 await page.waitForSelector('[aria-label="Capture photo"]');
 await page.click('[aria-label="Capture photo"]');
 await page.waitForSelector('[aria-label="Review photo"]');
@@ -51,10 +71,39 @@ const visibleGestureGuidance = () => page.evaluate(() => {
 	return visible?.textContent.replace(/\s+/g, " ").trim();
 });
 assert.equal(await visibleGestureGuidance(), "Click a box to move or resize · Drag empty space to draw");
-await page.click('summary:has-text("Photo details")');
+const photoDetailsButton = 'button:has-text("Photo details")';
+const photoDetailsExpanded = () => page.evaluate(() =>
+	[...document.querySelectorAll('[aria-label="Photo inspector"] button')]
+		.find((button) => button.textContent.includes("Photo details"))
+		?.getAttribute("aria-expanded") === "true",
+);
+const collapsePhotoDetails = async () => {
+	if (!(await photoDetailsExpanded())) return;
+	await page.click(photoDetailsButton);
+	await page.waitForFunction(() => {
+		const button = [...document.querySelectorAll('[aria-label="Photo inspector"] button')]
+			.find((item) => item.textContent.includes("Photo details"));
+		const content = document.getElementById(button?.getAttribute("aria-controls"));
+		return button?.getAttribute("aria-expanded") === "false" && getComputedStyle(content).gridTemplateRows === "0px";
+	});
+};
+await collapsePhotoDetails();
 const photoDetails = await page.evaluate(() => document.querySelector('[aria-label="Photo inspector"]').textContent);
-for (const field of ["Photo details", "Photo quality", "1080 × 1920", "File size", "Live focus", "Live lighting", "Live stability"]) assert.ok(photoDetails.includes(field), `missing ${field} in ${photoDetails}`);
-await page.click('summary:has-text("Photo details")');
+for (const field of ["Photo details", "Photo quality", "1080 × 1920", "File size", "Sharpness", "Lighting"]) assert.ok(photoDetails.includes(field), `missing ${field} in ${photoDetails}`);
+assert.doesNotMatch(photoDetails, /Live (focus|lighting|stability)/);
+const photoQuality = photoDetails.match(/Photo quality\s*·?\s*(Good|Fair|Warning|Poor|Unknown)/)?.[1];
+assert.ok(photoQuality, `missing overall photo quality in ${photoDetails}`);
+const waitForStablePhoto = () => page.waitForFunction(() => new Promise((resolve) => {
+	requestAnimationFrame(() => requestAnimationFrame(() => {
+		const image = document.querySelector('img[alt^="Captured scene"]');
+		if (!image) return resolve(false);
+		const rect = image.getBoundingClientRect();
+		const key = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
+		globalThis.egoStable = globalThis.egoStableKey === key ? (globalThis.egoStable ?? 0) + 1 : 0;
+		globalThis.egoStableKey = key;
+		resolve(globalThis.egoStable >= 2);
+	}));
+}));
 
 const imageBounds = async () => page.evaluate(() => {
 	const r = document.querySelector('img[alt^="Captured scene"]').getBoundingClientRect();
@@ -94,22 +143,17 @@ await page.waitForFunction(() => !document.querySelector("textarea"));
 assert.ok(await page.evaluate(() => document.activeElement.matches("[data-annotation-id]")), "Escape returns focus to annotation row");
 await page.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
 await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
-assert.equal(await visibleGestureGuidance(), "Drag empty space to draw · Drag a box to move · Tap a box to resize");
+assert.equal(await visibleGestureGuidance(), "Pinch out/in to zoom · Draw: drag empty space · Move: drag an existing box · Resize: tap a box, then drag a handle");
 assert.equal(
 	await page.evaluate(() => Boolean(document.querySelector('[role="slider"]')?.getClientRects().length)),
 	false,
 	"phone inspector has no resizing control",
 );
 assert.equal(await page.evaluate(() => !!document.querySelector('button[aria-controls="photo-inspector-content"]')), false, "no duplicate mobile Annotations collapse control");
-const firstAnnotationId = await page.evaluate(() =>
-	document
-		.querySelector('[aria-label^="Edit label for annotation 1: Crack near mounting hole"]')
-		?.getAttribute("data-annotation-id"),
-);
-const firstAnnotationBounds = () => page.evaluate((id) => {
-	const rect = document.querySelector(`.a9s-annotationlayer [data-id="${id}"] rect.a9s-inner`).getBoundingClientRect();
+const firstAnnotationBounds = () => page.evaluate(() => {
+	const rect = document.querySelector(".a9s-annotation .a9s-inner").getBoundingClientRect();
 	return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-}, firstAnnotationId);
+});
 const touchBefore = await firstAnnotationBounds();
 const touchStart = {
 	x: touchBefore.x + touchBefore.width / 2,
@@ -122,7 +166,28 @@ await page.waitForFunction(() => document.querySelector('[aria-label="Annotation
 const touchAfter = await firstAnnotationBounds();
 assert.ok(touchAfter.x > touchBefore.x + 10 && touchAfter.y > touchBefore.y + 10, `touch drag moves existing box: ${JSON.stringify({ touchBefore, touchAfter })}`);
 assert.equal(await page.evaluate(() => document.querySelectorAll("[data-annotation-number]").length), 1, "moving by touch does not draw another box");
-console.log("PASS: touch drag moves existing box without selecting first");
+const selectPoint = { x: touchAfter.x + touchAfter.width / 2, y: touchAfter.y + touchAfter.height / 2 };
+await page.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [selectPoint] });
+await page.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+await page.waitForFunction(() => document.querySelectorAll(".a9s-handle").length >= 4);
+const resizeBefore = await firstAnnotationBounds();
+const resizeHandle = await page.evaluate(() => {
+	const handles = [...document.querySelectorAll(".a9s-handle")].map((handle) => {
+		const rect = handle.getBoundingClientRect();
+		return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+	});
+	return handles.reduce((bottomRight, handle) =>
+		handle.x + handle.y > bottomRight.x + bottomRight.y ? handle : bottomRight,
+	);
+});
+await page.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [resizeHandle] });
+await page.cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: resizeHandle.x + 28, y: resizeHandle.y + 24 }] });
+await page.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+await page.waitForFunction(() => document.querySelector('[aria-label="Annotations"]').textContent.includes("Changes saved for this session."));
+const resizeAfter = await firstAnnotationBounds();
+assert.ok(resizeAfter.width > resizeBefore.width + 8 && resizeAfter.height > resizeBefore.height + 8, `touch handle drag resizes annotation: ${JSON.stringify({ resizeBefore, resizeAfter })}`);
+assert.equal(await page.evaluate(() => document.querySelectorAll("[data-annotation-number]").length), 1, "resizing does not draw another box");
+console.log("PASS: touch drag moves and resizes existing box");
 await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
 for (let index = 1; index < 15; index++) {
@@ -144,8 +209,13 @@ let sawScrollableList = false;
 for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [320, 568], [844, 390], [667, 375], [667, 320], [720, 450]]) {
 	await page.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 1024 });
 	await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: width < 1024 });
-	await page.click('[aria-label="Fit photo to view"]');
-	await page.waitForFunction(() => document.querySelector('[aria-label="Fit photo to view"]').textContent.trim() === "100%");
+	await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+	if (width < 1024) await collapsePhotoDetails();
+	await waitForStablePhoto();
+	if (width >= 1024) {
+		await page.click('[aria-label="Fit photo to view"]');
+		await page.waitForFunction(() => document.querySelector('[aria-label="Fit photo to view"]').textContent.trim() === "100%");
+	}
 	await page.evaluate(() => { document.querySelector('[aria-label="Photo canvas"]').parentElement.scrollTop = 0; });
 	await page.waitForFunction(() => {
 		const image = document.querySelector('img[alt^="Captured scene"]');
@@ -175,9 +245,10 @@ for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844]
 	const docked = width >= 1024 || (width >= 640 && height <= 544);
 	const sectionOrder = await page.evaluate(() => {
 		const inspector = document.querySelector('[aria-label="Photo inspector"]');
+		const detailsButton = [...inspector.querySelectorAll("button")].find((button) => button.textContent.includes("Photo details"));
 		return {
 			annotationsTop: inspector.querySelector('[aria-label="Annotations"]').getBoundingClientRect().top,
-			detailsTop: inspector.querySelector("details").getBoundingClientRect().top,
+			detailsTop: detailsButton.getBoundingClientRect().top,
 			sliderVisible: Boolean(inspector.querySelector('[role="slider"]')?.getClientRects().length),
 			zoomControlsVisible: Boolean(document.querySelector('[aria-label="Zoom in"]')?.getClientRects().length),
 		};
@@ -297,6 +368,61 @@ console.log("PASS: saved status before reload");
 await page.reload();
 await page.waitForFunction(() => document.querySelectorAll("[data-annotation-id]").length === 17);
 assert.ok(await page.evaluate(() => !!document.querySelector('button[title="Crack near mounting hole"]')), "label survives same-tab refresh");
+await page.click('button:has-text("Photo details")');
+const restoredPhotoDetails = await page.evaluate(() => document.querySelector('[aria-label="Photo inspector"]').textContent);
+assert.ok(restoredPhotoDetails.includes(photoQuality), "saved photo assessment survives same-tab refresh");
+assert.ok(restoredPhotoDetails.includes("Sharpness"));
+assert.ok(restoredPhotoDetails.includes("Lighting"));
+const cleanupIds = await page.evaluate(async () => {
+	const database = await new Promise((resolve, reject) => {
+		const request = indexedDB.open("annotarama-photo-drafts");
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+	const activeId = sessionStorage.getItem("annotarama:photo-session");
+	const closedTabId = `${activeId}:closed-tab-test`;
+	const expiredId = `${activeId}:30-day-expired-test`;
+	const transaction = database.transaction("drafts", "readwrite");
+	const store = transaction.objectStore("drafts");
+	const now = Date.now();
+	await new Promise((resolve, reject) => {
+		transaction.oncomplete = resolve;
+		transaction.onerror = () => reject(transaction.error);
+		const request = store.get(activeId);
+		request.onsuccess = () => {
+			const current = request.result;
+			store.put({ ...current, id: closedTabId, updatedAt: now });
+			store.put({ ...current, id: expiredId, updatedAt: now - 31 * 24 * 60 * 60 * 1000 });
+		};
+		request.onerror = () => reject(request.error);
+	});
+	sessionStorage.setItem("annotarama:photo-session", closedTabId);
+	window.dispatchEvent(new Event("pagehide"));
+	localStorage.setItem(`annotarama:pending-photo-deletion:${closedTabId}`, String(now - 6_000));
+	sessionStorage.setItem("annotarama:photo-session", activeId);
+	window.dispatchEvent(new Event("pageshow"));
+	database.close();
+	return { activeId, closedTabId, expiredId };
+});
+await page.waitForFunction(async ({ activeId, closedTabId, expiredId }) => {
+	const database = await new Promise((resolve, reject) => {
+		const request = indexedDB.open("annotarama-photo-drafts");
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+	const transaction = database.transaction("drafts", "readonly");
+	const store = transaction.objectStore("drafts");
+	const get = (id) => new Promise((resolve, reject) => {
+		const request = store.get(id);
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+	const [active, closed, expired] = await Promise.all([get(activeId), get(closedTabId), get(expiredId)]);
+	database.close();
+	return Boolean(active) && !closed && !expired;
+}, cleanupIds);
+assert.equal(await page.evaluate((id) => localStorage.getItem(`annotarama:pending-photo-deletion:${id}`), cleanupIds.closedTabId), null, "pagehide cleanup marker clears after grace period");
+console.log("PASS: pagehide cleanup and 30-day draft expiry");
 console.log({ layouts });
 console.log("PASS: capture, validation, save/edit, keyboard focus, 17 annotations/long labels, nine layouts, zoom-in/out drawing alignment, centered zoom controls and Fit reset, marker alignment, popup bounds, touch drawing, confirmed deletion, and same-tab restore. Physical-device QA still required.");
 await task.finish({ keep: [] });

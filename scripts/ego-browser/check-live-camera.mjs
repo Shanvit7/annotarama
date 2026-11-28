@@ -51,7 +51,11 @@ await page.evaluate(() => {
 	canvas.width = 640;
 	canvas.height = 480;
 	const context = canvas.getContext("2d");
-	const state = { dark: false, torch: true, torchOn: false, denied: false, activeCamera: "rear-camera", cameras: ["front-camera", "rear-camera"] };
+	const state = { dark: false, torch: true, torchOn: false, denied: false, activeCamera: "rear-camera", cameras: ["front-camera", "rear-camera"], workerSupported: typeof OffscreenCanvas !== "undefined" && typeof Worker !== "undefined", workerCreations: 0, failNextWorkerCreation: false, toBlobCalls: 0 };
+	const NativeWorker = window.Worker;
+	window.Worker = new Proxy(NativeWorker, { construct(target, args) { state.workerCreations++; if (state.failNextWorkerCreation) { state.failNextWorkerCreation = false; throw new Error("Worker startup blocked fixture"); } return Reflect.construct(target, args); } });
+	const nativeToBlob = HTMLCanvasElement.prototype.toBlob;
+	HTMLCanvasElement.prototype.toBlob = function(...args) { state.toBlobCalls++; return nativeToBlob.apply(this, args); };
 	let frameNumber = 0;
 	const paint = () => {
 		frameNumber++;
@@ -163,9 +167,16 @@ for (const [width, height] of [[390, 844], [320, 568], [844, 390], [640, 360], [
 }
 await page.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
 console.log({ layouts, screenshot: await page.screenshot({ path: "/tmp/annotarama-live-framing-guide.png" }) });
-// Capture should match the current dark preview frame rather than an older still.
+// Force worker startup failure once and verify main-thread fallback still saves current frame.
+if (await page.evaluate(() => window.cameraQA.workerSupported)) {
+	await page.evaluate(() => { window.cameraQA.failNextWorkerCreation = true; });
+}
 await page.click('[aria-label="Capture photo"]');
 await page.waitForSelector("#captured-photo-summary-heading");
+assert.ok(await page.evaluate(() => window.cameraQA.toBlobCalls > 0), "worker failure falls back to canvas.toBlob");
+if (await page.evaluate(() => window.cameraQA.workerSupported)) {
+	assert.equal(await page.evaluate(() => window.cameraQA.workerCreations), 1, "fallback follows failed worker startup");
+}
 const firstCaptureDetails = await page.evaluate(() => document.querySelector("#captured-photo-summary-heading")?.parentElement?.textContent ?? "");
 assert.match(firstCaptureDetails, /640 × 480/, "capture uses current preview dimensions");
 const capturedFrame = await page.evaluate(async () => {
@@ -195,14 +206,48 @@ const sameCameraFrame = await page.evaluate(() => {
 		controlsAtBottom: buttonBounds.bottom > innerHeight - 80,
 	};
 });
-assert.deepEqual(sameCameraFrame, { objectFit: "cover", imageFillsFrame: true, metricsAtTop: true, controlsAtBottom: true });
+assert.deepEqual(sameCameraFrame, { objectFit: "contain", imageFillsFrame: true, metricsAtTop: true, controlsAtBottom: true });
+const reviewLayouts = [];
+for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1024, 768], [1440, 900]]) {
+	await page.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 1024 });
+	const layout = await page.evaluate(() => {
+		const image = document.querySelector('img[alt="Captured scene"]');
+		const frame = image.parentElement.getBoundingClientRect();
+		const bounds = image.getBoundingClientRect();
+		const continueButton = [...document.querySelectorAll("button")].find((button) => button.textContent.includes("Continue to annotate"));
+		const action = continueButton.getBoundingClientRect();
+		return {
+			width: innerWidth,
+			height: innerHeight,
+			objectFit: getComputedStyle(image).objectFit,
+			imageWidth: image.naturalWidth,
+			imageHeight: image.naturalHeight,
+			imageFillsFrame: Math.abs(frame.width - bounds.width) < 1 && Math.abs(frame.height - bounds.height) < 1,
+			actionVisible: action.width > 0 && action.bottom <= innerHeight + 1,
+			horizontalOverflow: document.documentElement.scrollWidth > innerWidth,
+		};
+	});
+	assert.equal(layout.objectFit, "contain", `saved photo is never cropped at ${width}×${height}`);
+	assert.deepEqual([layout.imageWidth, layout.imageHeight], [640, 480]);
+	assert.ok(layout.imageFillsFrame, `photo frame fills available review area at ${width}×${height}`);
+	assert.ok(layout.actionVisible, `continue action stays visible at ${width}×${height}`);
+	assert.equal(layout.horizontalOverflow, false, `no review overflow at ${width}×${height}`);
+	reviewLayouts.push(layout);
+}
+console.log({ reviewLayouts });
+await page.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
 await seedDraftAnnotations([{ id: "old-annotation" }]);
 await page.click('text="Retake photo"');
 await page.waitForSelector('[aria-label="Capture photo"]');
 assert.equal(await readDraftAnnotations(), null, "Retake deletes the previous photo and annotations");
 await page.evaluate(() => { window.cameraQA.dark = false; });
+const toBlobCallsBeforeWorkerCapture = await page.evaluate(() => window.cameraQA.toBlobCalls);
 await page.click('[aria-label="Capture photo"]');
 await page.waitForSelector("#captured-photo-summary-heading");
+if (await page.evaluate(() => window.cameraQA.workerSupported)) {
+	assert.ok(await page.evaluate(() => window.cameraQA.workerCreations > 0), "worker path creates a Worker");
+	assert.equal(await page.evaluate(() => window.cameraQA.toBlobCalls), toBlobCallsBeforeWorkerCapture, "worker success avoids main-thread toBlob fallback");
+}
 await checkLayout("captured");
 await page.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
 const mobileReviewScreenshot = await page.screenshot({ path: "/tmp/annotarama-photo-review-mobile.png" });
@@ -217,9 +262,9 @@ assert.match(capturedDetails, /Resolution/);
 assert.match(capturedDetails, /File size/);
 assert.match(capturedDetails, /Photo quality · Poor/);
 assert.match(capturedDetails, /Low resolution/);
-assert.match(capturedDetails, /Live focus/);
-assert.match(capturedDetails, /Live lighting/);
-assert.match(capturedDetails, /Live stability/);
+assert.match(capturedDetails, /Sharpness/);
+assert.match(capturedDetails, /Lighting/);
+assert.doesNotMatch(capturedDetails, /Live (focus|lighting|stability)/);
 assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label="Review photo"]')), true);
 assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label="Photo canvas"]')), false);
 assert.deepEqual(await readDraftAnnotations(), [], "New photo starts with no old annotations");
