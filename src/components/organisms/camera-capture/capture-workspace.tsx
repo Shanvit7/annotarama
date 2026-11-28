@@ -10,8 +10,9 @@ import {
 	CapturedPhotoSummary,
 } from "@/components/organisms/camera-live-quality";
 import { ImageAnnotationEditor } from "@/components/organisms/image-annotation-editor";
-import type { useCamera } from "@/hooks/use-camera";
-import type { LiveQuality } from "@/lib/image-quality";
+import { CAMERA_STATUS, type useCamera } from "@/hooks/use-camera";
+import { type LiveQuality, QUALITY_STATUS } from "@/lib/image-quality";
+import type { PhotoDraftStatus } from "@/lib/photo-drafts";
 
 const formatFileSize = (bytes: number) => {
 	if (bytes < 1_000) return `${bytes} B`;
@@ -33,8 +34,8 @@ type CaptureWorkspaceProps = {
 	draftId: string | null;
 	initialAnnotations: ImageAnnotation[];
 	isPhotoSaving: boolean;
-	draftStatus: "saving" | "saved" | "error";
-	setDraftStatus: (status: "saving" | "saved" | "error") => void;
+	draftStatus: PhotoDraftStatus;
+	setDraftStatus: (status: PhotoDraftStatus) => void;
 	onCapture: () => void;
 	onRetake: () => void;
 	onContinueToAnnotate: () => void;
@@ -52,7 +53,7 @@ const LiveQualityOverlay = ({
 	torchEnabled: boolean;
 }) => {
 	if (!isLive) return null;
-	if (quality.unavailable || quality.overall !== "good") {
+	if (quality.unavailable || quality.overall !== QUALITY_STATUS.good) {
 		return (
 			<CameraLiveQuality
 				quality={quality}
@@ -228,8 +229,8 @@ const CapturePreviewFrame = ({
 				aria-label="Live camera preview"
 				aria-hidden={!isLive}
 				className={
-					isLive || camera.status === "capturing"
-						? `absolute inset-0 size-full object-cover md:object-contain ${camera.status === "capturing" ? "scale-105 blur-sm" : ""}`
+					isLive || camera.status === CAMERA_STATUS.capturing
+						? `absolute inset-0 size-full object-cover md:object-contain ${camera.status === CAMERA_STATUS.capturing ? "scale-105 blur-sm" : ""}`
 						: "hidden"
 				}
 			/>

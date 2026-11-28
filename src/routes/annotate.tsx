@@ -1,17 +1,20 @@
+import type { ImageAnnotation } from "@annotorious/react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
-import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ArrowButton } from "@/components/atoms/arrow-button";
+import { AnnotationConfirmation } from "@/components/molecules/annotation-confirmation";
 import { PhotoRestorePlaceholder } from "@/components/organisms/camera-capture/photo-restore-placeholder";
 import { CapturedPhotoSummary } from "@/components/organisms/camera-live-quality";
 import { ImageAnnotationEditor } from "@/components/organisms/image-annotation-editor";
 import { TOAST_DURATION_MS } from "@/lib/constants";
 import { logger } from "@/lib/logger";
-import type { PhotoDraftStatus } from "@/lib/photo-drafts";
 import {
 	deletePhotoDraft,
 	getOrCreatePhotoSessionId,
 	loadPhotoDraft,
+	PHOTO_DRAFT_STATUS,
+	type PhotoDraftStatus,
 } from "@/lib/photo-drafts";
 
 const formatFileSize = (bytes: number) => {
@@ -22,6 +25,16 @@ const formatFileSize = (bytes: number) => {
 	return `${(bytes / unitSize).toFixed(1)} ${unit}`;
 };
 
+const hasAnnotationText = (annotations: ImageAnnotation[] | undefined) =>
+	(annotations ?? []).some((annotation) =>
+		annotation.bodies.some(
+			(body) =>
+				body.purpose === "commenting" &&
+				typeof body.value === "string" &&
+				body.value.trim() !== "",
+		),
+	);
+
 const AnnotatePage = () => {
 	const navigate = useNavigate();
 	const [draftId, setDraftId] = useState<string | null>(null);
@@ -29,7 +42,9 @@ const AnnotatePage = () => {
 		ReturnType<typeof loadPhotoDraft>
 	> | null>();
 	const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-	const [draftStatus, setDraftStatus] = useState<PhotoDraftStatus>("saved");
+	const [draftStatus, setDraftStatus] = useState<PhotoDraftStatus>(
+		PHOTO_DRAFT_STATUS.saved,
+	);
 	const [isLoading, setIsLoading] = useState(true);
 
 	useEffect(() => {
@@ -38,7 +53,7 @@ const AnnotatePage = () => {
 		setDraftId(id);
 		if (!id) {
 			setIsLoading(false);
-			setDraftStatus("error");
+			setDraftStatus(PHOTO_DRAFT_STATUS.error);
 			return () => {
 				ignore = true;
 			};
@@ -57,7 +72,7 @@ const AnnotatePage = () => {
 			(error: unknown) => {
 				if (ignore) return;
 				logger.error("Could not load this tab's photo for annotation", error);
-				setDraftStatus("error");
+				setDraftStatus(PHOTO_DRAFT_STATUS.error);
 				setIsLoading(false);
 			},
 		);
@@ -76,6 +91,17 @@ const AnnotatePage = () => {
 
 	const handleBackToCapture = async () => {
 		try {
+			const latest = draftId ? await loadPhotoDraft(draftId) : draft;
+			if (hasAnnotationText(latest?.annotations)) {
+				const confirmed = await AnnotationConfirmation.call({
+					title: "Discard annotations?",
+					description:
+						"The text you added to your annotations will be lost. This can’t be undone.",
+					confirmLabel: "Discard",
+				});
+				if (!confirmed) return;
+			}
+
 			if (draftId) await deletePhotoDraft(draftId);
 			await navigate({ to: "/capture" });
 		} catch (error) {
@@ -99,25 +125,18 @@ const AnnotatePage = () => {
 	return (
 		<div className="flex h-dvh min-h-0 flex-col bg-surface">
 			<header className="flex h-14 shrink-0 items-center border-b border-border/60 px-4">
-				<button
-					type="button"
+				<ArrowButton
+					text="Back to capture"
 					onClick={() => void handleBackToCapture()}
 					disabled={isLoading}
 					aria-label="Back to capture; discard photo and annotations"
 					title="Discard this photo and its annotations"
-					className="group inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-surface px-3 text-sm font-medium tracking-tight text-secondary transition-colors hover:border-primary/20 hover:bg-primary-light hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60"
-				>
-					<ArrowLeft
-						aria-hidden="true"
-						className="size-4 transition-transform group-hover:-translate-x-0.5"
-					/>
-					Back to capture
-				</button>
+				/>
 				<h1 className="sr-only">Photo annotations</h1>
 			</header>
 			<main className="flex min-h-0 flex-1 flex-col">
 				{isLoading ||
-				(!draft && draftStatus !== "error") ||
+				(!draft && draftStatus !== PHOTO_DRAFT_STATUS.error) ||
 				(draft && !photoUrl) ? (
 					<PhotoRestorePlaceholder />
 				) : draft && photoUrl ? (
@@ -134,7 +153,7 @@ const AnnotatePage = () => {
 				) : (
 					<section className="m-auto max-w-md p-6 text-center">
 						<h2 className="text-lg font-semibold text-secondary">
-							{draftStatus === "error"
+							{draftStatus === PHOTO_DRAFT_STATUS.error
 								? "Photo could not be loaded"
 								: "No photo to annotate yet"}
 						</h2>

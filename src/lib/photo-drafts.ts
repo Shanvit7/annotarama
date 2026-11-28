@@ -9,9 +9,22 @@ const PENDING_DELETION_PREFIX = "annotarama:pending-photo-deletion:";
 const CLOSE_GRACE_MS = 5_000;
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
 
-export type PhotoDraftStatus = "saving" | "saved" | "error";
+export const PHOTO_DRAFT_STATUS = {
+	saving: "saving",
+	saved: "saved",
+	error: "error",
+} as const;
 
-export type PhotoDraftStage = "review" | "annotating";
+export type PhotoDraftStatus =
+	(typeof PHOTO_DRAFT_STATUS)[keyof typeof PHOTO_DRAFT_STATUS];
+
+export const PHOTO_DRAFT_STAGE = {
+	review: "review",
+	annotating: "annotating",
+} as const;
+
+export type PhotoDraftStage =
+	(typeof PHOTO_DRAFT_STAGE)[keyof typeof PHOTO_DRAFT_STAGE];
 
 type PhotoDraft = CapturedPhoto & {
 	id: string;
@@ -108,7 +121,7 @@ export const savePhotoDraft = async (
 	await database.drafts.put({
 		...photo,
 		id,
-		stage: "review",
+		stage: PHOTO_DRAFT_STAGE.review,
 		qualityAtCapture,
 		annotations: [],
 		updatedAt: Date.now(),
