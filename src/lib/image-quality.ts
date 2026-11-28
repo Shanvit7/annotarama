@@ -7,7 +7,7 @@ export const QUALITY_STATUS = {
 export type QualityStatus =
 	(typeof QUALITY_STATUS)[keyof typeof QUALITY_STATUS];
 
-export const LIGHTING_DIRECTION = {
+const LIGHTING_DIRECTION = {
 	dark: "dark",
 	bright: "bright",
 	mixed: "mixed",

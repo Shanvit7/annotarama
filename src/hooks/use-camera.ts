@@ -11,7 +11,7 @@ export const CAMERA_STATUS = {
 } as const;
 export type CameraStatus = (typeof CAMERA_STATUS)[keyof typeof CAMERA_STATUS];
 
-export const CAMERA_ERROR_CODE = {
+const CAMERA_ERROR_CODE = {
 	unsupported: "unsupported",
 	permissionDenied: "permission-denied",
 	cameraNotFound: "camera-not-found",
