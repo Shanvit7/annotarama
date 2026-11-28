@@ -9,20 +9,8 @@ import {
 	APP_IS_DEVELOPMENT,
 	APP_REACT_SCAN_ENABLED,
 } from "@/lib/constants";
-import {
-	getOrCreatePhotoSessionId,
-	startPhotoDraftCleanup,
-} from "@/lib/photo-drafts";
 
 import appCss from "@/styles.css?url";
-
-const PhotoDraftCleanup = () => {
-	useEffect(() => {
-		getOrCreatePhotoSessionId();
-		return startPhotoDraftCleanup();
-	}, []);
-	return null;
-};
 
 const RootDocument = ({ children }: { children: React.ReactNode }) => {
 	useEffect(() => {
@@ -44,7 +32,6 @@ const RootDocument = ({ children }: { children: React.ReactNode }) => {
 			</head>
 			<body>
 				<TooltipProvider delayDuration={300}>
-					<PhotoDraftCleanup />
 					{children}
 					<AnnotationConfirmation />
 					<Toaster position="top-center" theme="light" />

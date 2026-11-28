@@ -35,6 +35,7 @@ jobs:
         run: pnpm build
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_SITE_URL: ${{ steps.pages.outputs.base_url }}
       - name: Prepare Pages artifact
         run: touch dist/client/.nojekyll
       - uses: actions/upload-pages-artifact@v4

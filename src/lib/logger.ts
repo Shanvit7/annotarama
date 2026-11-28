@@ -1,5 +1,4 @@
-const LOGGING_ENABLED =
-	import.meta.env?.DEV || import.meta.env?.VITE_ENABLE_LOGS === "true";
+import { APP_LOGGING_ENABLED as LOGGING_ENABLED } from "@/lib/constants";
 
 export const logger = {
 	log: (...args: unknown[]) => {

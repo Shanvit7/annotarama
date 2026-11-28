@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SlideArrowLink } from "@/components/atoms/slide-arrow-link";
 import { InspectionAnatomy } from "@/components/inspection-anatomy";
 import { APP_FAVICON_URL } from "@/lib/constants";
+import { seoHead } from "@/lib/seo";
 
 const Home = () => {
 	return (
@@ -41,4 +42,13 @@ const Home = () => {
 	);
 };
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/")({
+	head: () =>
+		seoHead({
+			title: "Annotarama — mark what needs attention",
+			description:
+				"Capture a photo, mark what needs attention, and label every detail in the browser. Annotarama keeps your photos on your device.",
+			path: "/",
+		}),
+	component: Home,
+});

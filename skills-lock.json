@@ -43,6 +43,13 @@
       "skillPath": "skills/react-doctor/SKILL.md",
       "computedHash": "9033e4a584c7aaf96c69394051ba99592b45e8e0c4e5bcb90da784f759ded2b5"
     },
+    "react-render-optimization": {
+      "source": "PatternsDev/skills",
+      "commit": "48bf58a488cd210bcfad280b09c3a00403964d9d",
+      "sourceType": "github",
+      "skillPath": "react/react-render-optimization/SKILL.md",
+      "computedHash": "a2925cebb8a371b27db1521201fc25c543b54e215f6d7d67d8e8568aaf601cb0"
+    },
     "react-scan": {
       "source": "remotion-dev/remotion",
       "commit": "0e28fd7c83df8a06e13fbe17048e6187df60f516",

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { encodePhoto } from "@/lib/worker";
 import { logger } from "../lib/logger.ts";
 
 export const CAMERA_STATUS = {
@@ -97,6 +98,8 @@ const captureNativePhoto = async (track: MediaStreamTrack) => {
 	return result;
 };
 
+const JPEG_QUALITY = 0.92;
+
 // Shared 2D-context + JPEG encoding path. Returns a user-facing error instead of
 // throwing so a browser that blocks canvas readback fails visibly, not silently.
 const encodeFrameToJpeg = async (
@@ -142,14 +145,7 @@ const encodeFrameToJpeg = async (
 	}
 
 	try {
-		const blob = await new Promise<Blob>((resolve, reject) => {
-			canvas.toBlob(
-				(result) =>
-					result ? resolve(result) : reject(new Error("Photo encoding failed")),
-				"image/jpeg",
-				0.92,
-			);
-		});
+		const blob = await encodePhoto(canvas, JPEG_QUALITY);
 		return { photo: { blob, width, height }, error: null };
 	} catch (encodeError) {
 		logger.error("Photo encoding failed", encodeError);

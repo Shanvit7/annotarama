@@ -10,13 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as R404RouteImport } from './routes/404'
 import { Route as AnnotateRouteImport } from './routes/annotate'
 import { Route as CaptureRouteImport } from './routes/capture'
-import { Route as TestingErrorRouteImport } from './routes/testing-error'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const R404Route = R404RouteImport.update({
+  id: '/404',
+  path: '/404',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AnnotateRoute = AnnotateRouteImport.update({
@@ -29,44 +34,39 @@ const CaptureRoute = CaptureRouteImport.update({
   path: '/capture',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TestingErrorRoute = TestingErrorRouteImport.update({
-  id: '/testing-error',
-  path: '/testing-error',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/404': typeof R404Route
   '/annotate': typeof AnnotateRoute
   '/capture': typeof CaptureRoute
-  '/testing-error': typeof TestingErrorRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/404': typeof R404Route
   '/annotate': typeof AnnotateRoute
   '/capture': typeof CaptureRoute
-  '/testing-error': typeof TestingErrorRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/404': typeof R404Route
   '/annotate': typeof AnnotateRoute
   '/capture': typeof CaptureRoute
-  '/testing-error': typeof TestingErrorRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/annotate' | '/capture' | '/testing-error'
+  fullPaths: '/' | '/404' | '/annotate' | '/capture'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/annotate' | '/capture' | '/testing-error'
-  id: '__root__' | '/' | '/annotate' | '/capture' | '/testing-error'
+  to: '/' | '/404' | '/annotate' | '/capture'
+  id: '__root__' | '/' | '/404' | '/annotate' | '/capture'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  R404Route: typeof R404Route
   AnnotateRoute: typeof AnnotateRoute
   CaptureRoute: typeof CaptureRoute
-  TestingErrorRoute: typeof TestingErrorRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -76,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/404': {
+      id: '/404'
+      path: '/404'
+      fullPath: '/404'
+      preLoaderRoute: typeof R404RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/annotate': {
@@ -92,21 +99,14 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CaptureRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/testing-error': {
-      id: '/testing-error'
-      path: '/testing-error'
-      fullPath: '/testing-error'
-      preLoaderRoute: typeof TestingErrorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  R404Route: R404Route,
   AnnotateRoute: AnnotateRoute,
   CaptureRoute: CaptureRoute,
-  TestingErrorRoute: TestingErrorRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
