@@ -17,6 +17,7 @@ type CameraErrorCode =
 	| "constraints-unsupported"
 	| "preview-failed"
 	| "capture-not-ready"
+	| "capture-unsupported"
 	| "capture-failed"
 	| "torch-unsupported"
 	| "torch-failed"
@@ -76,28 +77,110 @@ const applyMaxResolution = async (track: MediaStreamTrack) => {
 	}
 };
 
-const captureVideoFrame = async (
-	video: HTMLVideoElement,
+// Prefer the camera's own still-image pipeline: it bypasses the downscaled preview
+// frames the browser hands to <video>, so photos keep native sensor resolution.
+const captureNativePhoto = async (track: MediaStreamTrack) => {
+	const ImageCaptureCtor = (
+		globalThis as typeof globalThis & {
+			ImageCapture?: new (
+				track: MediaStreamTrack,
+			) => {
+				takePhoto: () => Promise<Blob>;
+			};
+		}
+	).ImageCapture;
+	if (!ImageCaptureCtor) {
+		return { photo: null, error: null };
+	}
+
+	let bitmap: ImageBitmap;
+	try {
+		const nativeBlob = await new ImageCaptureCtor(track).takePhoto();
+		// Bake EXIF rotation into pixels so annotation coordinates match what is on screen.
+		bitmap = await createImageBitmap(nativeBlob, {
+			imageOrientation: "from-image",
+		});
+	} catch (nativeError) {
+		// Not fatal: callers fall back to a canvas grab of the preview frame.
+		logger.warn("Native photo capture unavailable", nativeError);
+		return { photo: null, error: null };
+	}
+
+	const { width, height } = bitmap;
+	const result = await encodeFrameToJpeg(
+		(context) => context.drawImage(bitmap, 0, 0),
+		width,
+		height,
+	);
+	bitmap.close();
+	return result;
+};
+
+// Shared 2D-context + JPEG encoding path. Returns a user-facing error instead of
+// throwing so a browser that blocks canvas readback fails visibly, not silently.
+const encodeFrameToJpeg = async (
+	draw: (context: CanvasRenderingContext2D) => void,
 	width: number,
 	height: number,
-) => {
+): Promise<
+	{ photo: CapturedPhoto; error: null } | { photo: null; error: CameraError }
+> => {
 	const canvas = document.createElement("canvas");
 	canvas.width = width;
 	canvas.height = height;
-	const context = canvas.getContext("2d");
-	if (!context) throw new Error("Canvas is unavailable");
-	context.drawImage(video, 0, 0, width, height);
 
-	return await new Promise<Blob>((resolve, reject) => {
-		canvas.toBlob(
-			(result) => {
-				if (result) resolve(result);
-				else reject(new Error("Photo encoding failed"));
+	let context: CanvasRenderingContext2D | null = null;
+	try {
+		context = canvas.getContext("2d");
+	} catch (contextError) {
+		logger.error("Canvas 2D context unavailable", contextError);
+	}
+	if (!context) {
+		return {
+			photo: null,
+			error: {
+				code: "capture-unsupported",
+				message:
+					"This browser cannot save photos. Try Chrome, Edge, or Safari, or update this browser.",
 			},
-			"image/jpeg",
-			0.92,
-		);
-	});
+		};
+	}
+
+	try {
+		draw(context as CanvasRenderingContext2D);
+	} catch (drawError) {
+		logger.error("Could not draw the camera frame", drawError);
+		return {
+			photo: null,
+			error: {
+				code: "capture-failed",
+				message:
+					"The photo could not be read from the camera. Check that other apps are not using it, then try again.",
+			},
+		};
+	}
+
+	try {
+		const blob = await new Promise<Blob>((resolve, reject) => {
+			canvas.toBlob(
+				(result) =>
+					result ? resolve(result) : reject(new Error("Photo encoding failed")),
+				"image/jpeg",
+				0.92,
+			);
+		});
+		return { photo: { blob, width, height }, error: null };
+	} catch (encodeError) {
+		logger.error("Photo encoding failed", encodeError);
+		return {
+			photo: null,
+			error: {
+				code: "capture-failed",
+				message:
+					"The photo could not be saved. Free up some device memory, then try again.",
+			},
+		};
+	}
 };
 
 export const mapCameraError = (error: unknown): CameraError => {
@@ -149,11 +232,13 @@ export const useCamera = () => {
 	const streamRef = useRef<MediaStream | null>(null);
 	const photoRef = useRef<CapturedPhoto | null>(null);
 	const requestIdRef = useRef(0);
+	const torchRequestRef = useRef(0);
 	const [status, setStatus] = useState<CameraStatus>("idle");
 	const [error, setError] = useState<CameraError | null>(null);
 	const [photo, setPhoto] = useState<CapturedPhoto | null>(null);
 	const [torchSupported, setTorchSupported] = useState(false);
 	const [torchEnabled, setTorchEnabled] = useState(false);
+	const [torchPending, setTorchPending] = useState(false);
 	const [resolution, setResolution] = useState<{
 		width: number;
 		height: number;
@@ -163,6 +248,8 @@ export const useCamera = () => {
 	const selectedCameraIdRef = useRef<string | null>(null);
 
 	const releaseStream = useCallback(() => {
+		torchRequestRef.current += 1;
+		setTorchPending(false);
 		const stream = streamRef.current;
 		streamRef.current = null;
 		if (stream) stopTracks(stream);
@@ -354,12 +441,30 @@ export const useCamera = () => {
 		setStatus("capturing");
 
 		try {
-			const blob = await captureVideoFrame(video, frameWidth, frameHeight);
-			const capturedPhoto = {
-				blob,
-				width: frameWidth,
-				height: frameHeight,
-			};
+			const nativeAttempt = await captureNativePhoto(track);
+			const capturedPhoto =
+				nativeAttempt.photo ??
+				(
+					await encodeFrameToJpeg(
+						(context) =>
+							context.drawImage(video, 0, 0, frameWidth, frameHeight),
+						frameWidth,
+						frameHeight,
+					)
+				).photo;
+
+			if (!capturedPhoto) {
+				setError(
+					nativeAttempt.error ??
+						createCameraError(
+							"capture-unsupported",
+							"This browser cannot save photos. Try a different browser or device.",
+						),
+				);
+				setStatus("live");
+				return null;
+			}
+
 			photoRef.current = capturedPhoto;
 			setPhoto(capturedPhoto);
 			requestIdRef.current += 1;
@@ -426,19 +531,28 @@ export const useCamera = () => {
 			return false;
 		}
 
+		const requestId = ++torchRequestRef.current;
+		setTorchPending(true);
 		try {
 			const constraints: TorchConstraints = { advanced: [{ torch: enabled }] };
 			await track.applyConstraints(constraints);
+			if (
+				requestId !== torchRequestRef.current ||
+				streamRef.current?.getVideoTracks()[0] !== track
+			)
+				return false;
 			const actualTorchState = track.getSettings().torch ?? enabled;
 			setTorchEnabled(actualTorchState);
 			setError(null);
 			return actualTorchState;
 		} catch (torchError) {
+			if (requestId !== torchRequestRef.current) return false;
 			logger.warn("Could not change torch state", torchError);
 			try {
-				setTorchEnabled(track.getSettings().torch ?? false);
+				const actualTorchState = track.getSettings().torch;
+				if (actualTorchState !== undefined) setTorchEnabled(actualTorchState);
 			} catch {
-				setTorchEnabled(false);
+				// Keep last confirmed state when browser cannot report torch state.
 			}
 			setError(
 				createCameraError(
@@ -447,6 +561,8 @@ export const useCamera = () => {
 				),
 			);
 			return false;
+		} finally {
+			if (requestId === torchRequestRef.current) setTorchPending(false);
 		}
 	}, []);
 
@@ -465,6 +581,7 @@ export const useCamera = () => {
 		photo,
 		torchSupported,
 		torchEnabled,
+		torchPending,
 		resolution,
 		canSwitchCamera: cameraIds.length > 1,
 		startCamera,

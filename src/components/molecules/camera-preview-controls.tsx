@@ -18,6 +18,7 @@ type CameraPreviewControlsProps = {
 	canSwitchCamera: boolean;
 	torchSupported: boolean;
 	torchEnabled: boolean;
+	torchPending: boolean;
 	onStart: () => void;
 	onCapture: () => void;
 	isReviewingPhoto: boolean;
@@ -76,6 +77,7 @@ type LiveCameraButtonsProps = Pick<
 	| "canSwitchCamera"
 	| "torchSupported"
 	| "torchEnabled"
+	| "torchPending"
 	| "onCapture"
 	| "onSwitchCamera"
 	| "onStop"
@@ -86,6 +88,7 @@ const LiveCameraButtons = ({
 	canSwitchCamera,
 	torchSupported,
 	torchEnabled,
+	torchPending,
 	onCapture,
 	onStop,
 	onSwitchCamera,
@@ -143,11 +146,24 @@ const LiveCameraButtons = ({
 						<button
 							type="button"
 							onClick={onTorch}
+							disabled={torchPending}
+							aria-busy={torchPending}
 							aria-pressed={torchEnabled}
-							aria-label={torchEnabled ? "Turn torch off" : "Turn torch on"}
-							className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+							aria-label={
+								torchPending
+									? `Turning torch ${torchEnabled ? "off" : "on"}`
+									: torchEnabled
+										? "Turn torch off"
+										: "Turn torch on"
+							}
+							className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-70"
 						>
-							{torchEnabled ? (
+							{torchPending ? (
+								<LoaderCircle
+									aria-hidden="true"
+									className="size-5 animate-spin"
+								/>
+							) : torchEnabled ? (
 								<Zap aria-hidden="true" className="size-5" />
 							) : (
 								<ZapOff aria-hidden="true" className="size-5" />
@@ -155,7 +171,11 @@ const LiveCameraButtons = ({
 						</button>
 					</TooltipTrigger>
 					<TooltipContent>
-						{torchEnabled ? "Turn torch off" : "Turn torch on"}
+						{torchPending
+							? `Turning torch ${torchEnabled ? "off" : "on"}…`
+							: torchEnabled
+								? "Turn torch off"
+								: "Turn torch on"}
 					</TooltipContent>
 				</Tooltip>
 			)}
@@ -195,6 +215,7 @@ export const CameraPreviewControls = ({
 	canSwitchCamera,
 	torchSupported,
 	torchEnabled,
+	torchPending,
 	onStart,
 	onCapture,
 	onSwitchCamera,
@@ -219,6 +240,7 @@ export const CameraPreviewControls = ({
 				canSwitchCamera,
 				torchSupported,
 				torchEnabled,
+				torchPending,
 				onCapture,
 				onStop,
 				onSwitchCamera,

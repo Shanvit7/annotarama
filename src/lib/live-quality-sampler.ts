@@ -72,7 +72,7 @@ export const startLiveQuality = (
 			track?.muted ||
 			track?.readyState === "ended"
 		) {
-			reset();
+			reset(published.unavailable);
 			return;
 		}
 		if (
@@ -145,7 +145,9 @@ export const startLiveQuality = (
 		const now = performance.now();
 		if (lastSample && now - lastSample > 400) reset(true);
 		else if (!lastSample && now - samplingSince > 2_000) reset(true);
-		if (typeof video.requestVideoFrameCallback !== "function") sample(now);
+		// Keep timer sampling as a fallback: mobile browsers can stop delivering
+		// video-frame callbacks while the preview itself continues updating.
+		sample(now);
 		timer = setTimeout(poll, 200);
 	};
 	const resume = () => {

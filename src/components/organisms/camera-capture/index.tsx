@@ -162,7 +162,7 @@ export const CameraCapture = () => {
 
 	return (
 		<div
-			className={`grid h-dvh grid-rows-[minmax(0,1fr)] ${isCaptured || isRestoring ? "bg-surface" : "bg-primary-light xl:gap-5 xl:p-6"}`}
+			className={`grid h-dvh grid-rows-[minmax(0,1fr)] ${isCaptured || isRestoring ? "bg-surface" : "bg-primary-light"}`}
 		>
 			<CaptureMain
 				isRestoring={isRestoring}
