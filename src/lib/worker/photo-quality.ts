@@ -1,4 +1,4 @@
-import type { unknownCapturedPhotoQuality } from "@/lib/image-quality";
+import type { unknownCapturedPhotoQuality } from "@/lib/camera/quality";
 import { runInWorker } from "@/lib/worker/host";
 import PhotoQualityWorker from "./photo-quality.worker.ts?worker";
 

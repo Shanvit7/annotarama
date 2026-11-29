@@ -15,7 +15,7 @@ import {
 	type CapturedPhotoQuality,
 	type LiveQuality,
 	QUALITY_STATUS,
-} from "@/lib/image-quality";
+} from "@/lib/camera/quality";
 import type { PhotoDraftStatus } from "@/lib/photo-drafts";
 
 const formatFileSize = (bytes: number) => {
@@ -228,6 +228,9 @@ const CapturePreviewFrame = ({
 	onContinueToAnnotate,
 }: CaptureWorkspaceProps) => {
 	const { photo, videoRef } = camera;
+	const handleStart = () => void camera.startCamera();
+	const handleSwitchCamera = () => void camera.switchCamera();
+	const handleTorch = () => void camera.setTorch(!camera.torchEnabled);
 
 	return (
 		<div className={getPreviewFrameClass(isLive, isCaptured, liveBorderClass)}>
@@ -275,11 +278,11 @@ const CapturePreviewFrame = ({
 				torchSupported={camera.torchSupported}
 				torchEnabled={camera.torchEnabled}
 				torchPending={camera.torchPending}
-				onStart={() => void camera.startCamera()}
+				onStart={handleStart}
 				onCapture={onCapture}
-				onSwitchCamera={() => void camera.switchCamera()}
+				onSwitchCamera={handleSwitchCamera}
 				onStop={camera.stopCamera}
-				onTorch={() => void camera.setTorch(!camera.torchEnabled)}
+				onTorch={handleTorch}
 				onRetake={onRetake}
 				onContinueToAnnotate={onContinueToAnnotate}
 			/>

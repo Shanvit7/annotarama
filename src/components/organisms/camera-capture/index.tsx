@@ -5,14 +5,14 @@ import { useEffect, useState } from "react";
 import { CaptureMain } from "@/components/organisms/camera-capture/capture-workspace";
 import { CAMERA_STATUS, useCamera } from "@/hooks/use-camera";
 import { useLiveImageQuality } from "@/hooks/use-live-image-quality";
-import { assessCapturedPhoto } from "@/lib/captured-photo-quality";
-import { TOAST_DURATION_MS } from "@/lib/constants";
+import { assessCapturedPhoto } from "@/lib/camera/captured-photo-quality";
 import {
 	type CapturedPhotoQuality,
 	type LiveQuality,
 	QUALITY_STATUS,
 	type QualityStatus,
-} from "@/lib/image-quality";
+} from "@/lib/camera/quality";
+import { TOAST_DURATION_MS } from "@/lib/constants";
 import { logger } from "@/lib/logger";
 import {
 	deletePhotoDraft,
@@ -86,7 +86,13 @@ export const CameraCapture = () => {
 			capturedPhoto.blob,
 			capturedPhoto.analysisBitmap,
 		);
-		setPhotoQuality(capturedQuality);
+		// A still cannot show motion: stability is the preview reading at the
+		// instant the shutter was pressed.
+		const withStability = {
+			...capturedQuality,
+			stability: liveQuality.stability,
+		};
+		setPhotoQuality(withStability);
 		setIsAnalyzingPhoto(false);
 		if (!draftId) return;
 
@@ -98,7 +104,7 @@ export const CameraCapture = () => {
 					width: capturedPhoto.width,
 					height: capturedPhoto.height,
 				},
-				capturedQuality,
+				withStability,
 			);
 			setIsPhotoSaving(false);
 			setInitialAnnotations([]);

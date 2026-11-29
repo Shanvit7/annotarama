@@ -23,6 +23,9 @@ import {
 	X,
 } from "lucide-react";
 import {
+	type ChangeEvent,
+	type FormEvent,
+	type KeyboardEvent,
 	type ReactNode,
 	type RefObject,
 	useEffect,
@@ -35,8 +38,8 @@ import { AnnotationConfirmation } from "@/components/molecules/annotation-confir
 import { CollapsiblePanel } from "@/components/molecules/collapsible-panel";
 import { PhotoZoomControls } from "@/components/molecules/photo-zoom-controls";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { adjustRectangleForKey } from "@/lib/annotation-keyboard";
-import { hasAnnotationText } from "@/lib/annotation-text";
+import { adjustRectangleForKey } from "@/lib/annotations/keyboard";
+import { hasAnnotationText } from "@/lib/annotations/text";
 import { logger } from "@/lib/logger";
 import {
 	PHOTO_DRAFT_STATUS,
@@ -116,22 +119,41 @@ const AnnotationLabelForm = ({
 		textareaRef.current?.focus({ preventScroll: true });
 	}, []);
 
+	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		const label = value.trim();
+		if (!label) {
+			setShowError(true);
+			textareaRef.current?.focus();
+			return;
+		}
+		if (body) onUpdateBody(body, { ...body, value: label });
+		else onCreateBody({ purpose: "commenting", value: label });
+		close();
+	};
+
+	const handleLabelChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+		const nextValue = event.currentTarget.value;
+		setValue(nextValue);
+		if (body) onUpdateBody(body, { ...body, value: nextValue });
+		else if (nextValue) {
+			onCreateBody({ purpose: "commenting", value: nextValue });
+		}
+		if (nextValue.trim()) setShowError(false);
+	};
+
+	const handleLabelKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+		if (event.key === "Escape") {
+			event.stopPropagation();
+			close();
+		}
+	};
+
 	return (
 		<form
 			aria-label="Edit annotation label"
 			className="relative w-64 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl bg-surface text-left text-secondary shadow-lg shadow-secondary/20"
-			onSubmit={(event) => {
-				event.preventDefault();
-				const label = value.trim();
-				if (!label) {
-					setShowError(true);
-					textareaRef.current?.focus();
-					return;
-				}
-				if (body) onUpdateBody(body, { ...body, value: label });
-				else onCreateBody({ purpose: "commenting", value: label });
-				close();
-			}}
+			onSubmit={handleSubmit}
 		>
 			<button
 				type="button"
@@ -160,21 +182,8 @@ const AnnotationLabelForm = ({
 				aria-required="true"
 				aria-invalid={showError}
 				aria-describedby={showError ? errorId : undefined}
-				onChange={(event) => {
-					const nextValue = event.currentTarget.value;
-					setValue(nextValue);
-					if (body) onUpdateBody(body, { ...body, value: nextValue });
-					else if (nextValue) {
-						onCreateBody({ purpose: "commenting", value: nextValue });
-					}
-					if (nextValue.trim()) setShowError(false);
-				}}
-				onKeyDown={(event) => {
-					if (event.key === "Escape") {
-						event.stopPropagation();
-						close();
-					}
-				}}
+				onChange={handleLabelChange}
+				onKeyDown={handleLabelKeyDown}
 				className="block w-full resize-none border-0 bg-transparent px-3 py-1 text-base leading-6 text-ink caret-primary placeholder:text-neutral-dark focus-visible:outline-none focus-visible:ring-0 [@media(pointer:fine)]:text-sm"
 			/>
 			{showError && (
@@ -254,6 +263,8 @@ const AnnotationList = ({
 	const { selected } = useSelection();
 	const selectedId = selected[0]?.annotation.id;
 	const orderedAnnotations = getOrderedAnnotations(annotations, sortOrder);
+	const handleSortChange = (order: AnnotationSortOrder) => () =>
+		setSortOrder(order);
 	const removeAnnotation = async (
 		annotation: ImageAnnotation,
 		label: string | undefined,
@@ -330,7 +341,7 @@ const AnnotationList = ({
 								key={order}
 								type="button"
 								aria-pressed={sortOrder === order}
-								onClick={() => setSortOrder(order)}
+								onClick={handleSortChange(order)}
 								className={`relative min-h-9 cursor-pointer rounded px-2 text-xs font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none ${sortOrder === order ? "text-primary" : "text-neutral-dark hover:text-secondary"}`}
 							>
 								{order === "newest" ? "Newest" : "Oldest"}
@@ -371,6 +382,43 @@ const AnnotationList = ({
 									.find((body) => body.purpose === "commenting")
 									?.value?.trim();
 
+								const handleSelectAnnotation = () =>
+									annotator?.setSelected(annotation.id);
+								const handleRowKeyDown = (
+									event: KeyboardEvent<HTMLButtonElement>,
+								) => {
+									if (event.key === "Delete") {
+										event.preventDefault();
+										if (!event.repeat) void removeAnnotation(annotation, label);
+										return;
+									}
+
+									if (!event.key.startsWith("Arrow")) return;
+									event.preventDefault();
+									const selector = annotation.target.selector;
+									if (selector.type !== ShapeType.RECTANGLE) return;
+
+									const geometry = adjustRectangleForKey(
+										selector.geometry as RectangleGeometry,
+										event.key as
+											| "ArrowDown"
+											| "ArrowLeft"
+											| "ArrowRight"
+											| "ArrowUp",
+										imageWidth,
+										imageHeight,
+										event.shiftKey,
+										event.altKey,
+									);
+									annotator?.updateAnnotation({
+										...annotation,
+										target: {
+											...annotation.target,
+											selector: { ...selector, geometry },
+										},
+									});
+								};
+
 								return (
 									<li
 										key={annotation.id}
@@ -378,43 +426,11 @@ const AnnotationList = ({
 									>
 										<button
 											type="button"
-											onClick={() => annotator?.setSelected(annotation.id)}
+											onClick={handleSelectAnnotation}
 											aria-label={`Edit label for annotation ${number}${label ? `: ${label}` : ""}`}
 											aria-describedby="annotation-keyboard-help"
 											aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Delete Enter"
-											onKeyDown={(event) => {
-												if (event.key === "Delete") {
-													event.preventDefault();
-													if (!event.repeat)
-														void removeAnnotation(annotation, label);
-													return;
-												}
-
-												if (!event.key.startsWith("Arrow")) return;
-												event.preventDefault();
-												const selector = annotation.target.selector;
-												if (selector.type !== ShapeType.RECTANGLE) return;
-
-												const geometry = adjustRectangleForKey(
-													selector.geometry as RectangleGeometry,
-													event.key as
-														| "ArrowDown"
-														| "ArrowLeft"
-														| "ArrowRight"
-														| "ArrowUp",
-													imageWidth,
-													imageHeight,
-													event.shiftKey,
-													event.altKey,
-												);
-												annotator?.updateAnnotation({
-													...annotation,
-													target: {
-														...annotation.target,
-														selector: { ...selector, geometry },
-													},
-												});
-											}}
+											onKeyDown={handleRowKeyDown}
 											data-annotation-id={annotation.id}
 											aria-pressed={selectedId === annotation.id}
 											title={label || "Add a label"}

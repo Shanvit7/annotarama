@@ -1,6 +1,6 @@
 # Annotation
 
-Code: `src/components/organisms/image-annotation-editor.client.tsx`, `src/lib/annotation-keyboard.ts`, `src/lib/photo-drafts.ts`, `src/routes/annotate.tsx`.
+Code: `src/components/organisms/image-annotation-editor.client.tsx`, `src/lib/annotations/keyboard.ts`, `src/lib/photo-drafts.ts`, `src/routes/annotate.tsx`.
 
 ## What we do
 

@@ -1,13 +1,19 @@
 import { expect, test } from "@playwright/test";
 import { installSyntheticCamera } from "./camera-fixture";
 
-test("front-camera quality settles without preview renegotiation", async ({ page }) => {
+test("front-camera quality settles without preview renegotiation", async ({
+	page,
+}) => {
 	await installSyntheticCamera(page);
 	await page.goto("/capture");
 	await page.getByRole("button", { name: "Start camera" }).click();
-	await expect(page.getByRole("button", { name: "Switch camera" })).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Switch camera" }),
+	).toBeVisible();
 	await page.getByRole("button", { name: "Switch camera" }).click();
-	await expect(page.getByText("Looks good — take the photo now.")).toBeVisible();
+	await expect(
+		page.getByText("Looks good — take the photo now."),
+	).toBeVisible();
 
 	const cameraState = await page.evaluate(() => window.cameraFixtureState);
 	expect(cameraState?.activeCamera).toBe("front-camera");
@@ -19,7 +25,19 @@ test("front-camera quality settles without preview renegotiation", async ({ page
 	});
 });
 
-test("iOS capture uses the live frame instead of the still-photo pipeline", async ({ page }) => {
+test("live quality stops promising a good shot when the preview is soft", async ({
+	page,
+}) => {
+	await installSyntheticCamera(page, false, false, false, false, true);
+	await page.goto("/capture");
+	await page.getByRole("button", { name: "Start camera" }).click();
+	await expect(page.getByText("Adjust capture conditions")).toBeVisible();
+	await expect(page.getByText("Good capture conditions")).toHaveCount(0);
+});
+
+test("iOS capture uses the live frame instead of the still-photo pipeline", async ({
+	page,
+}) => {
 	await page.addInitScript(() => {
 		Object.defineProperty(navigator, "userAgent", {
 			configurable: true,
@@ -31,8 +49,14 @@ test("iOS capture uses the live frame instead of the still-photo pipeline", asyn
 	await page.goto("/capture");
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await page.getByRole("button", { name: "Capture photo" }).click();
-	await expect(page.getByRole("heading", { name: /Photo quality/ })).toBeVisible();
-	await expect.poll(() => page.evaluate(() => window.cameraFixtureState?.nativePhotoSettings)).toBeNull();
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toBeVisible();
+	await expect
+		.poll(() =>
+			page.evaluate(() => window.cameraFixtureState?.nativePhotoSettings),
+		)
+		.toBeNull();
 	const photo = page.getByAltText("Captured scene");
 	await expect(photo).toHaveJSProperty("complete", true);
 	const pixel = await photo.evaluate((image: HTMLImageElement) => {
@@ -44,7 +68,22 @@ test("iOS capture uses the live frame instead of the still-photo pipeline", asyn
 		context.drawImage(image, 320, 240, 1, 1, 0, 0, 1, 1);
 		return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
 	});
-	 expect(pixel.some((channel) => channel > 20)).toBe(true);
+	expect(pixel.some((channel) => channel > 20)).toBe(true);
+});
+
+test("denied camera permission explains how to recover and retrying works", async ({
+	page,
+}) => {
+	await installSyntheticCamera(page, false, false, false, true);
+	await page.goto("/capture");
+	await page.getByRole("button", { name: "Start camera" }).click();
+	await expect(page.getByRole("alert").first()).toHaveText(
+		/Allow camera access in your browser settings/,
+	);
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect(
+		page.getByRole("button", { name: "Capture photo" }),
+	).toBeVisible();
 });
 
 test("Safari capture avoids its native still-photo blob", async ({ page }) => {
@@ -62,19 +101,48 @@ test("Safari capture avoids its native still-photo blob", async ({ page }) => {
 	await page.goto("/capture");
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await page.getByRole("button", { name: "Capture photo" }).click();
-	await expect(page.getByRole("heading", { name: /Photo quality/ })).toBeVisible();
-	await expect.poll(() => page.evaluate(() => window.cameraFixtureState?.nativePhotoSettings)).toBeNull();
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toBeVisible();
+	await expect
+		.poll(() =>
+			page.evaluate(() => window.cameraFixtureState?.nativePhotoSettings),
+		)
+		.toBeNull();
 });
 
-test("native camera JPEG is stored without a full-resolution re-encode", async ({ page }) => {
+test("rejected maximum still settings fall back to the next supported size", async ({
+	page,
+}) => {
+	await installSyntheticCamera(page, true, false, true);
+	await page.goto("/capture");
+	await page.getByRole("button", { name: "Start camera" }).click();
+	await page.getByRole("button", { name: "Capture photo" }).click();
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toBeVisible();
+	await expect
+		.poll(() =>
+			page.evaluate(() => window.cameraFixtureState?.nativePhotoSettings),
+		)
+		.toEqual({ imageWidth: 4032, imageHeight: 2268 });
+});
+
+test("native camera JPEG is stored without a full-resolution re-encode", async ({
+	page,
+}) => {
 	await installSyntheticCamera(page, true);
 	await page.goto("/capture");
 	await page.getByRole("button", { name: "Start camera" }).click();
 	const workerUrls: string[] = [];
 	page.on("worker", (worker) => workerUrls.push(worker.url()));
 	await page.getByRole("button", { name: "Capture photo" }).click();
-	await expect(page.getByRole("heading", { name: /Photo quality/ })).toBeVisible();
-	await expect.poll(() => workerUrls.some((url) => url.includes("photo-quality.worker"))).toBe(true);
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toBeVisible();
+	await expect
+		.poll(() => workerUrls.some((url) => url.includes("photo-quality.worker")))
+		.toBe(true);
 	const nativePhotoIsUnchanged = await page.evaluate(async () => {
 		const state = window.cameraFixtureState;
 		const id = sessionStorage.getItem("annotarama:photo-session");
@@ -89,7 +157,10 @@ test("native camera JPEG is stored without a full-resolution re-encode", async (
 			width: number;
 			height: number;
 		}>((resolve, reject) => {
-			const request = database.transaction("drafts").objectStore("drafts").get(id);
+			const request = database
+				.transaction("drafts")
+				.objectStore("drafts")
+				.get(id);
 			request.onsuccess = () => resolve(request.result);
 			request.onerror = () => reject(request.error);
 		});
@@ -99,9 +170,9 @@ test("native camera JPEG is stored without a full-resolution re-encode", async (
 			bytesMatch:
 				original.length === stored.length &&
 				original.every((byte, i) => byte === stored[i]),
-				width: draft.width,
-				height: draft.height,
-				settings: state.nativePhotoSettings,
+			width: draft.width,
+			height: draft.height,
+			settings: state.nativePhotoSettings,
 		};
 	});
 	expect(nativePhotoIsUnchanged).toEqual({
@@ -112,7 +183,9 @@ test("native camera JPEG is stored without a full-resolution re-encode", async (
 	});
 });
 
-test("capture, label annotation, and restore after refresh", async ({ page }) => {
+test("capture, label annotation, and restore after refresh", async ({
+	page,
+}) => {
 	const runtimeErrors: string[] = [];
 	const beforeUnloadDialogs: string[] = [];
 	page.on("dialog", async (dialog) => {
@@ -120,33 +193,51 @@ test("capture, label annotation, and restore after refresh", async ({ page }) =>
 		await dialog.accept();
 	});
 	let retiredPhotoUrl: string | null = null;
-	page.on("pageerror", (error) => runtimeErrors.push(error.stack ?? error.message));
+	page.on("pageerror", (error) =>
+		runtimeErrors.push(error.stack ?? error.message),
+	);
 	page.on("console", (message) => {
-		if (message.type() === "error" && !message.text().startsWith("Failed to load resource:")) {
+		if (
+			message.type() === "error" &&
+			!message.text().startsWith("Failed to load resource:")
+		) {
 			runtimeErrors.push(message.text());
 		}
 	});
 	page.on("requestfailed", (request) => {
 		const failure = request.failure()?.errorText ?? "Unknown failure";
 		if (failure === "net::ERR_ABORTED") return;
-		if (request.url() === retiredPhotoUrl && failure === "net::ERR_FILE_NOT_FOUND") return;
+		if (
+			request.url() === retiredPhotoUrl &&
+			failure === "net::ERR_FILE_NOT_FOUND"
+		)
+			return;
 		runtimeErrors.push(`${request.url()}: ${failure}`);
 	});
 	page.on("response", (response) => {
-		if (response.status() >= 400) runtimeErrors.push(`HTTP ${response.status()}: ${response.url()}`);
+		if (response.status() >= 400)
+			runtimeErrors.push(`HTTP ${response.status()}: ${response.url()}`);
 	});
 
 	await installSyntheticCamera(page);
 	await page.setViewportSize({ width: 390, height: 844 });
 
 	await page.goto("/capture");
-	await expect(page.getByRole("button", { name: "Start camera" })).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Start camera" }),
+	).toBeVisible();
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await page.getByRole("button", { name: "Capture photo" }).click();
-	await expect(page.getByRole("heading", { name: /Photo quality/ })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toBeVisible();
 	const firstPhoto = page.getByAltText("Captured scene");
 	await expect(firstPhoto).toHaveJSProperty("complete", true);
-	await expect.poll(() => firstPhoto.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(640);
+	await expect
+		.poll(() =>
+			firstPhoto.evaluate((image: HTMLImageElement) => image.naturalWidth),
+		)
+		.toBe(640);
 	const capturedPixel = await firstPhoto.evaluate((image: HTMLImageElement) => {
 		const canvas = document.createElement("canvas");
 		canvas.width = image.naturalWidth;
@@ -159,18 +250,30 @@ test("capture, label annotation, and restore after refresh", async ({ page }) =>
 	expect(capturedPixel.some((channel) => channel > 20)).toBe(true);
 	retiredPhotoUrl = await firstPhoto.getAttribute("src");
 	await page.getByRole("button", { name: "Retake photo" }).click();
-	await expect(page.getByRole("button", { name: "Capture photo" })).toBeVisible();
-	await expect(page.getByRole("heading", { name: /Photo quality/ })).toHaveCount(0);
+	await expect(
+		page.getByRole("button", { name: "Capture photo" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toHaveCount(0);
 	await page.getByRole("button", { name: "Capture photo" }).click();
-	await expect(page.getByRole("heading", { name: /Photo quality/ })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toBeVisible();
 	await expect(page.getByText("Sharpness", { exact: true })).toBeVisible();
 	await expect(page.getByText("Lighting", { exact: true })).toBeVisible();
 	await expect(page.getByText("Live focus", { exact: true })).toHaveCount(0);
-	await expect(page.getByAltText("Captured scene")).toHaveCSS("object-fit", "contain");
+	await expect(page.getByAltText("Captured scene")).toHaveCSS(
+		"object-fit",
+		"contain",
+	);
 	await page.getByRole("button", { name: "Continue to annotate" }).click();
-	await expect(page.getByRole("region", { name: "Photo canvas" })).toBeVisible();
+	await expect(
+		page.getByRole("region", { name: "Photo canvas" }),
+	).toBeVisible();
 	await expect(page.getByText("Sharpness", { exact: true })).toBeVisible();
 	await expect(page.getByText("Lighting", { exact: true })).toBeVisible();
+	await expect(page.getByText("Stability", { exact: true })).toBeVisible();
 
 	const photo = page.getByAltText("Captured scene");
 	await expect(photo).toBeVisible();
@@ -179,46 +282,81 @@ test("capture, label annotation, and restore after refresh", async ({ page }) =>
 	expect(bounds).not.toBeNull();
 	if (!bounds) throw new Error("Captured photo has no visible bounds");
 
-	await page.mouse.move(bounds.x + bounds.width * 0.2, bounds.y + bounds.height * 0.2);
+	await page.mouse.move(
+		bounds.x + bounds.width * 0.2,
+		bounds.y + bounds.height * 0.2,
+	);
 	await page.mouse.down();
-	await page.mouse.move(bounds.x + bounds.width * 0.65, bounds.y + bounds.height * 0.65);
+	await page.mouse.move(
+		bounds.x + bounds.width * 0.65,
+		bounds.y + bounds.height * 0.65,
+	);
 	await page.mouse.up();
 
 	const labelEditor = page.getByRole("form", { name: "Edit annotation label" });
 	await expect(labelEditor).toBeVisible();
 	await expect(labelEditor.getByText("1", { exact: true })).toBeVisible();
-	await labelEditor.getByRole("textbox", { name: "Annotation label" }).fill("Crack near mounting hole");
+	await labelEditor
+		.getByRole("textbox", { name: "Annotation label" })
+		.fill("Crack near mounting hole");
 	await labelEditor.getByRole("button", { name: "Save label" }).click();
 	const saveStatus = page.getByText("Saving changes…", { exact: true });
 	await expect(saveStatus).toBeVisible();
-	await expect(page.getByText("Changes saved for this session.", { exact: true })).toBeVisible();
 	await expect(
-		page.getByRole("button", { name: "Edit label for annotation 1: Crack near mounting hole" }),
+		page.getByText("Changes saved for this session.", { exact: true }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", {
+			name: "Edit label for annotation 1: Crack near mounting hole",
+		}),
 	).toBeVisible();
 
-	await expect(page.getByText("Pinch out/in to zoom · Draw: drag empty space · Move: drag an existing box · Resize: tap a box, then drag a handle", { exact: true })).toBeVisible();
-	await expect(page.getByText("Click a box to move or resize · Drag empty space to draw", { exact: true })).toBeHidden();
+	await expect(
+		page.getByText(
+			"Pinch out/in to zoom · Draw: drag empty space · Move: drag an existing box · Resize: tap a box, then drag a handle",
+			{ exact: true },
+		),
+	).toBeVisible();
+	await expect(
+		page.getByText("Click a box to move or resize · Drag empty space to draw", {
+			exact: true,
+		}),
+	).toBeHidden();
 	await expect(photo).toBeVisible();
-	await expect(page.getByText("640 × 480", { exact: true }).first()).toBeVisible();
+	await expect(
+		page.getByText("640 × 480", { exact: true }).first(),
+	).toBeVisible();
 	const canvasRegion = page.getByRole("region", { name: "Photo canvas" });
 	const expandedCanvas = await canvasRegion.boundingBox();
 	expect(expandedCanvas).not.toBeNull();
 	if (!expandedCanvas) throw new Error("Photo canvas has no visible bounds");
 	await page.getByRole("button", { name: "Collapse annotations" }).click();
-	await expect(page.getByRole("button", { name: "Expand annotations" })).toHaveAttribute(
-		"aria-expanded",
-		"false",
-	);
+	await expect(
+		page.getByRole("button", { name: "Expand annotations" }),
+	).toHaveAttribute("aria-expanded", "false");
 	await expect
 		.poll(async () => (await canvasRegion.boundingBox())?.height ?? 0)
 		.toBeGreaterThan(expandedCanvas.height);
 	await expect(page.getByRole("button", { name: "Zoom in" })).toBeHidden();
 	await expect(page.getByRole("button", { name: "Zoom out" })).toBeHidden();
-	await expect(page.getByRole("button", { name: "Fit photo to view" })).toBeHidden();
-	await expect(page.getByRole("slider", { name: "Photo and annotation split" })).toHaveCount(0);
+	await expect(
+		page.getByRole("button", { name: "Fit photo to view" }),
+	).toBeHidden();
+	await expect(
+		page.getByRole("slider", { name: "Photo and annotation split" }),
+	).toHaveCount(0);
 	await page.setViewportSize({ width: 1280, height: 720 });
-	await expect(page.getByText("Click a box to move or resize · Drag empty space to draw", { exact: true })).toBeVisible();
-	await expect(page.getByText("Pinch out/in to zoom · Draw: drag empty space · Move: drag an existing box · Resize: tap a box, then drag a handle", { exact: true })).toBeHidden();
+	await expect(
+		page.getByText("Click a box to move or resize · Drag empty space to draw", {
+			exact: true,
+		}),
+	).toBeVisible();
+	await expect(
+		page.getByText(
+			"Pinch out/in to zoom · Draw: drag empty space · Move: drag an existing box · Resize: tap a box, then drag a handle",
+			{ exact: true },
+		),
+	).toBeHidden();
 	await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
 
 	const annotationRow = page.getByRole("button", {
@@ -236,18 +374,29 @@ test("capture, label annotation, and restore after refresh", async ({ page }) =>
 	await expect
 		.poll(async () => Number(await annotationShape.getAttribute("x")))
 		.toBeGreaterThan(shapeXBeforeKeys);
-	const shapeWidthBeforeResize = Number(await annotationShape.getAttribute("width"));
+	const shapeWidthBeforeResize = Number(
+		await annotationShape.getAttribute("width"),
+	);
 	await annotationRow.press("Shift+ArrowRight");
 	await expect
 		.poll(async () => Number(await annotationShape.getAttribute("width")))
 		.toBeGreaterThan(shapeWidthBeforeResize);
-	await expect(page.getByText("Changes saved for this session.", { exact: true })).toBeVisible();
+	await expect(
+		page.getByText("Changes saved for this session.", { exact: true }),
+	).toBeVisible();
 
 	await page.reload();
 	expect(beforeUnloadDialogs).toEqual(["beforeunload"]);
-	await expect(page.getByRole("button", { name: "Edit label for annotation 1: Crack near mounting hole" })).toBeVisible();
+	await expect(
+		page.getByRole("button", {
+			name: "Edit label for annotation 1: Crack near mounting hole",
+		}),
+	).toBeVisible();
 	await expect(page.getByAltText("Captured scene")).toBeVisible();
-	await expect(page.getByAltText("Captured scene")).toHaveJSProperty("naturalWidth", 640);
+	await expect(page.getByAltText("Captured scene")).toHaveJSProperty(
+		"naturalWidth",
+		640,
+	);
 	await expect(page.getByText("Sharpness", { exact: true })).toBeVisible();
 	await expect(page.getByText("Lighting", { exact: true })).toBeVisible();
 	const restoredAnnotation = page.getByRole("button", {
@@ -255,13 +404,21 @@ test("capture, label annotation, and restore after refresh", async ({ page }) =>
 	});
 	await restoredAnnotation.focus();
 	await restoredAnnotation.press("Delete");
-	const deleteDialog = page.getByRole("alertdialog", { name: "Delete annotation?" });
+	const deleteDialog = page.getByRole("alertdialog", {
+		name: "Delete annotation?",
+	});
 	await expect(deleteDialog).toBeVisible();
 	await deleteDialog.getByRole("button", { name: "Delete" }).click();
 	await expect(restoredAnnotation).toHaveCount(0);
-	await expect(page.getByText("No annotations yet", { exact: true })).toBeVisible();
-	await expect(page.getByText("Saving changes…", { exact: true })).toBeVisible();
-	await expect(page.getByText("Changes saved for this session.", { exact: true })).toBeVisible();
+	await expect(
+		page.getByText("No annotations yet", { exact: true }),
+	).toBeVisible();
+	await expect(
+		page.getByText("Saving changes…", { exact: true }),
+	).toBeVisible();
+	await expect(
+		page.getByText("Changes saved for this session.", { exact: true }),
+	).toBeVisible();
 	await page.reload();
 	expect(beforeUnloadDialogs).toEqual(["beforeunload"]);
 	expect(runtimeErrors).toEqual([]);
@@ -276,15 +433,24 @@ test("touch draws and moves an annotation on the photo", async ({ page }) => {
 		deviceScaleFactor: 1,
 		mobile: true,
 	});
-	await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+	await cdp.send("Emulation.setTouchEmulationEnabled", {
+		enabled: true,
+		maxTouchPoints: 1,
+	});
 	await page.goto("/capture");
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await page.getByRole("button", { name: "Capture photo" }).click();
-	await expect(page.getByRole("heading", { name: /Photo quality/ })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toBeVisible();
 	await page.getByRole("button", { name: "Continue to annotate" }).click();
-	await expect(page.getByRole("region", { name: "Photo canvas" })).toBeVisible();
+	await expect(
+		page.getByRole("region", { name: "Photo canvas" }),
+	).toBeVisible();
 	await page.evaluate(() => {
-		document.querySelector('[aria-label="Photo canvas"]')?.parentElement?.scrollTo(0, 0);
+		document
+			.querySelector('[aria-label="Photo canvas"]')
+			?.parentElement?.scrollTo(0, 0);
 	});
 
 	const photo = page.getByAltText("Captured scene");
@@ -292,44 +458,77 @@ test("touch draws and moves an annotation on the photo", async ({ page }) => {
 	const photoBounds = await photo.boundingBox();
 	expect(photoBounds).not.toBeNull();
 	if (!photoBounds) throw new Error("Captured photo has no visible bounds");
-	const touch = async (type: "touchStart" | "touchMove" | "touchEnd", x?: number, y?: number) =>
+	const touch = async (
+		type: "touchStart" | "touchMove" | "touchEnd",
+		x?: number,
+		y?: number,
+	) =>
 		cdp.send("Input.dispatchTouchEvent", {
 			type,
 			touchPoints: x === undefined || y === undefined ? [] : [{ x, y }],
 		});
-	const start = { x: photoBounds.x + photoBounds.width * 0.44, y: photoBounds.y + photoBounds.height * 0.75 };
-	const end = { x: start.x + photoBounds.width * 0.1, y: start.y + photoBounds.height * 0.12 };
+	const start = {
+		x: photoBounds.x + photoBounds.width * 0.44,
+		y: photoBounds.y + photoBounds.height * 0.75,
+	};
+	const end = {
+		x: start.x + photoBounds.width * 0.1,
+		y: start.y + photoBounds.height * 0.12,
+	};
 	await touch("touchStart", start.x, start.y);
 	await touch("touchMove", end.x, end.y);
 	await touch("touchEnd");
 
 	const labelEditor = page.getByRole("form", { name: "Edit annotation label" });
 	await expect(labelEditor).toBeVisible();
-	await labelEditor.getByRole("textbox", { name: "Annotation label" }).fill("Touch-marked crack");
+	await labelEditor
+		.getByRole("textbox", { name: "Annotation label" })
+		.fill("Touch-marked crack");
 	await labelEditor.getByRole("button", { name: "Save label" }).click();
-	await expect(page.getByText("Changes saved for this session.", { exact: true })).toBeVisible();
-	const annotationRow = page.getByRole("button", { name: "Edit label for annotation 1: Touch-marked crack" });
+	await expect(
+		page.getByText("Changes saved for this session.", { exact: true }),
+	).toBeVisible();
+	const annotationRow = page.getByRole("button", {
+		name: "Edit label for annotation 1: Touch-marked crack",
+	});
 	const annotationId = await annotationRow.getAttribute("data-annotation-id");
 	expect(annotationId).toBeTruthy();
 	if (!annotationId) throw new Error("Annotation row has no annotation id");
-	const annotationShape = page.locator(`.a9s-annotationlayer [data-id="${annotationId}"] rect.a9s-inner`);
+	const annotationShape = page.locator(
+		`.a9s-annotationlayer [data-id="${annotationId}"] rect.a9s-inner`,
+	);
 	const beforeMove = await annotationShape.boundingBox();
 	expect(beforeMove).not.toBeNull();
 	if (!beforeMove) throw new Error("Touch annotation has no visible bounds");
-	const touchStart = { x: beforeMove.x + beforeMove.width / 2, y: beforeMove.y + beforeMove.height / 2 };
+	const touchStart = {
+		x: beforeMove.x + beforeMove.width / 2,
+		y: beforeMove.y + beforeMove.height / 2,
+	};
 	await touch("touchStart", touchStart.x, touchStart.y);
 	await touch("touchMove", touchStart.x + 35, touchStart.y + 35);
 	await touch("touchEnd");
-	await expect.poll(async () => (await annotationShape.boundingBox())?.x ?? 0).toBeGreaterThan(beforeMove.x + 10);
-	await expect.poll(async () => (await annotationShape.boundingBox())?.y ?? 0).toBeGreaterThan(beforeMove.y + 10);
-	await expect(page.getByRole("button", { name: "Edit label for annotation 1: Touch-marked crack" })).toHaveCount(1);
+	await expect
+		.poll(async () => (await annotationShape.boundingBox())?.x ?? 0)
+		.toBeGreaterThan(beforeMove.x + 10);
+	await expect
+		.poll(async () => (await annotationShape.boundingBox())?.y ?? 0)
+		.toBeGreaterThan(beforeMove.y + 10);
+	await expect(
+		page.getByRole("button", {
+			name: "Edit label for annotation 1: Touch-marked crack",
+		}),
+	).toHaveCount(1);
 	await cdp.detach();
 });
 
-test("torch reflects its state before the camera round-trip finishes", async ({ page }) => {
+test("torch reflects its state before the camera round-trip finishes", async ({
+	page,
+}) => {
 	await installSyntheticCamera(page, false, true);
 	await page.goto("/capture");
-	await expect(page.getByRole("button", { name: "Start camera" })).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Start camera" }),
+	).toBeVisible();
 	await page.getByRole("button", { name: "Start camera" }).click();
 
 	const torchOn = page.getByRole("button", { name: "Turn torch on" });
@@ -339,5 +538,7 @@ test("torch reflects its state before the camera round-trip finishes", async ({ 
 	const torchOff = page.getByRole("button", { name: "Turn torch off" });
 	await expect(torchOff).toHaveAttribute("aria-pressed", "true");
 	await expect(torchOff).toBeEnabled();
-	await expect.poll(() => page.evaluate(() => window.cameraFixtureState?.torch)).toBe(true);
+	await expect
+		.poll(() => page.evaluate(() => window.cameraFixtureState?.torch))
+		.toBe(true);
 });

@@ -76,6 +76,35 @@ export const getMaxPhotoResolution = (
 	return width > 0 && height > 0 ? { width, height } : null;
 };
 
+// `imageWidth` and `imageHeight` are independent ranges, so the combined maximum
+// is often rejected. Try the biggest plausible shapes first and keep the first
+// accepted one; the caller still falls back to the browser default afterwards.
+export const photoResolutionCandidates = (
+	capabilities: PhotoResolutionCapabilities | undefined,
+): PhotoResolution[] => {
+	const maxWidth = Math.floor(capabilities?.imageWidth?.max ?? 0);
+	const maxHeight = Math.floor(capabilities?.imageHeight?.max ?? 0);
+	if (maxWidth <= 0 || maxHeight <= 0) return [];
+	const candidate = (width: number, height: number): PhotoResolution => ({
+		width,
+		height: Math.min(Math.round(height), maxHeight),
+	});
+	const candidates = [
+		candidate(maxWidth, maxHeight),
+		candidate(maxWidth, (maxWidth * 3) / 4),
+		candidate(maxWidth, (maxWidth * 9) / 16),
+		candidate(maxWidth / 2, maxHeight / 2),
+	];
+	const seen = new Set<string>();
+	return candidates.filter(({ width, height }) => {
+		if (width <= 0 || height <= 0) return false;
+		const key = `${width}x${height}`;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+};
+
 // Prefer the camera's own still-image pipeline: it bypasses the downscaled preview
 // frames the browser hands to <video>, so photos keep native sensor resolution.
 const captureNativePhoto = async (
@@ -102,28 +131,31 @@ const captureNativePhoto = async (
 	let bitmap: ImageBitmap;
 	try {
 		const imageCapture = new ImageCaptureCtor(track);
-		let photoResolution: PhotoResolution | null = null;
+		let candidates: PhotoResolution[] = [];
 		try {
-			photoResolution = getMaxPhotoResolution(
+			candidates = photoResolutionCandidates(
 				await imageCapture.getPhotoCapabilities?.(),
 			);
 		} catch (capabilitiesError) {
 			logger.warn("Could not read maximum photo resolution", capabilitiesError);
 		}
 
-		if (photoResolution) {
+		let captured: Blob | null = null;
+		for (const settings of candidates) {
 			try {
-				nativeBlob = await imageCapture.takePhoto({
-					imageWidth: photoResolution.width,
-					imageHeight: photoResolution.height,
+				captured = await imageCapture.takePhoto({
+					imageWidth: settings.width,
+					imageHeight: settings.height,
 				});
+				break;
 			} catch (settingsError) {
-				logger.warn("Maximum photo settings unavailable", settingsError);
-				nativeBlob = await imageCapture.takePhoto();
+				logger.warn("Photo settings unavailable", {
+					...settings,
+					error: settingsError,
+				});
 			}
-		} else {
-			nativeBlob = await imageCapture.takePhoto();
 		}
+		nativeBlob = captured ?? (await imageCapture.takePhoto());
 		bitmap = await createImageBitmap(nativeBlob, {
 			imageOrientation: "from-image",
 		});
@@ -512,6 +544,8 @@ export const useCamera = () => {
 			}
 
 			setStatus(CAMERA_STATUS.capturing);
+			// Paint the capture state before the camera round trip so the tap is acknowledged.
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 			try {
 				if (video.requestVideoFrameCallback) {
@@ -543,9 +577,10 @@ export const useCamera = () => {
 					videoHeight: video.videoHeight,
 					trackReadyState: track.readyState,
 					trackMuted: track.muted,
-					nativeLuminance: nativeAttempt.bitmap
-						? sampleMeanLuminance(nativeAttempt.bitmap)
-						: null,
+					nativeLuminance:
+						APP_IS_DEVELOPMENT && nativeAttempt.bitmap
+							? sampleMeanLuminance(nativeAttempt.bitmap)
+							: null,
 				});
 				const fallback = nativeAttempt.photo
 					? null

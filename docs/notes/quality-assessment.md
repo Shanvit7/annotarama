@@ -1,6 +1,6 @@
 # Quality assessment
 
-Code: `src/lib/image-quality.ts`, `src/lib/live-quality-sampler.ts`, `src/lib/captured-photo-quality.ts`, `src/components/organisms/camera-live-quality.tsx`.
+Code: `src/lib/camera/quality.ts`, `src/lib/camera/live-quality-sampler.ts`, `src/lib/camera/captured-photo-quality.ts`, `src/components/organisms/camera-live-quality.tsx`.
 
 Quality is checked twice. Both are estimates from pixels, not camera measurements.
 

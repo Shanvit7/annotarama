@@ -1,13 +1,16 @@
 import {
 	analysisSize,
 	analyzeGray,
+	combineCapturedMetrics,
 	createQualityFilter,
 	type LiveQuality,
 	meanAbsoluteDifference,
+	NATIVE_FOCUS_THRESHOLDS,
+	nativeCropRect,
 	overallStatus,
 	rgbaToGray,
 	unknownQuality,
-} from "@/lib/image-quality";
+} from "@/lib/camera/quality";
 
 // Observes the existing preview; never owns or stops its MediaStream tracks.
 export const startLiveQuality = (
@@ -16,9 +19,14 @@ export const startLiveQuality = (
 ) => {
 	const canvas = document.createElement("canvas");
 	const context = canvas.getContext("2d", { willReadFrequently: true });
+	const cropCanvas = document.createElement("canvas");
+	const cropContext = cropCanvas.getContext("2d", { willReadFrequently: true });
 	let current = new Uint8Array(0);
 	let previous = new Uint8Array(0);
-	let filter = createQualityFilter();
+	let cropGray = new Uint8Array(0);
+	// Same native-pixel thresholds as the saved photo, so "good" in the preview
+	// means the still will pass the same sharpness test.
+	let filter = createQualityFilter(NATIVE_FOCUS_THRESHOLDS);
 	let lastSample = 0;
 	let samplingSince = performance.now();
 	let lastMediaTime = -1;
@@ -110,13 +118,49 @@ export const startLiveQuality = (
 				context.getImageData(0, 0, size.width, size.height).data,
 				current,
 			);
-			const metrics = analyzeGray(current, size.width, size.height);
-			if (!metrics) throw new Error("Invalid frame dimensions");
+			const frameMetrics = analyzeGray(current, size.width, size.height);
+			if (!frameMetrics) throw new Error("Invalid frame dimensions");
+
+			// Sharpness needs native sensor pixels: a 320px preview frame stays high
+			// contrast even when the saved still is soft, which made the live focus
+			// verdict optimistic.
+			if (!cropContext) throw new Error("Canvas unavailable");
+			const crop = nativeCropRect(width, height);
+			if (
+				cropCanvas.width !== crop.width ||
+				cropCanvas.height !== crop.height ||
+				cropGray.length !== crop.width * crop.height
+			) {
+				cropCanvas.width = crop.width;
+				cropCanvas.height = crop.height;
+				cropGray = new Uint8Array(crop.width * crop.height);
+			}
+			cropContext.drawImage(
+				video,
+				crop.sx,
+				crop.sy,
+				crop.width,
+				crop.height,
+				0,
+				0,
+				crop.width,
+				crop.height,
+			);
+			rgbaToGray(
+				cropContext.getImageData(0, 0, crop.width, crop.height).data,
+				cropGray,
+			);
+			const cropMetrics = analyzeGray(cropGray, crop.width, crop.height);
+			if (!cropMetrics) throw new Error("Invalid crop dimensions");
+
 			const motion =
 				hasPrevious && gap >= 100 && gap <= 400
 					? meanAbsoluteDifference(current, previous)
 					: null;
-			const checks = filter(metrics, motion);
+			const checks = filter(
+				combineCapturedMetrics(cropMetrics, frameMetrics),
+				motion,
+			);
 			publish({
 				...checks,
 				overall: overallStatus(checks),

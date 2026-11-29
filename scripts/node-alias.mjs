@@ -14,7 +14,12 @@ const isFile = (url) => {
 };
 
 const resolveAlias = (path) => {
-	for (const candidate of [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`]) {
+	for (const candidate of [
+		path,
+		`${path}.ts`,
+		`${path}.tsx`,
+		`${path}/index.ts`,
+	]) {
 		const url = new URL(candidate, srcDir);
 		if (isFile(url)) return url.href;
 	}
@@ -24,8 +29,6 @@ registerHooks({
 	resolve: (specifier, context, nextResolve) => {
 		if (!specifier.startsWith("@/")) return nextResolve(specifier, context);
 		const url = resolveAlias(specifier.slice(2));
-		return url
-			? { url, shortCircuit: true }
-			: nextResolve(specifier, context);
+		return url ? { url, shortCircuit: true } : nextResolve(specifier, context);
 	},
 });

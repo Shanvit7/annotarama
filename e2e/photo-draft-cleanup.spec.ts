@@ -1,12 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { installSyntheticCamera } from "./camera-fixture";
 
-test("closed-tab and 30-day photo drafts are cleaned on next visit", async ({ page, context }) => {
+test("closed-tab and 30-day photo drafts are cleaned on next visit", async ({
+	page,
+	context,
+}) => {
 	await installSyntheticCamera(page);
 	await page.goto("/capture");
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await page.getByRole("button", { name: "Capture photo" }).click();
-	await expect(page.getByRole("heading", { name: /Photo quality/ })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toBeVisible();
 
 	const ids = await page.evaluate(async () => {
 		const sessionId = sessionStorage.getItem("annotarama:photo-session");
@@ -16,11 +21,16 @@ test("closed-tab and 30-day photo drafts are cleaned on next visit", async ({ pa
 			request.onsuccess = () => resolve(request.result);
 			request.onerror = () => reject(request.error);
 		});
-		const draft = await new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
-			const request = database.transaction("drafts").objectStore("drafts").get(sessionId);
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(request.error);
-		});
+		const draft = await new Promise<Record<string, unknown> | undefined>(
+			(resolve, reject) => {
+				const request = database
+					.transaction("drafts")
+					.objectStore("drafts")
+					.get(sessionId);
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			},
+		);
 		if (!draft) throw new Error("Captured photo was not saved");
 		const expiredId = `${sessionId}:expired-e2e`;
 		const transaction = database.transaction("drafts", "readwrite");
@@ -46,7 +56,9 @@ test("closed-tab and 30-day photo drafts are cleaned on next visit", async ({ pa
 		if (queuedAt) localStorage.setItem(marker, String(Date.now() - 6_000));
 	}, ids.sessionId);
 	await nextPage.goto("/");
-	await expect.poll(() => nextPage.evaluate(() => window.name)).toBe("cleanup-marker-found");
+	await expect
+		.poll(() => nextPage.evaluate(() => window.name))
+		.toBe("cleanup-marker-found");
 	await nextPage.waitForFunction(async ({ sessionId, expiredId }) => {
 		const database = await new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open("annotarama-photo-drafts");
@@ -54,14 +66,25 @@ test("closed-tab and 30-day photo drafts are cleaned on next visit", async ({ pa
 			request.onerror = () => reject(request.error);
 		});
 		const store = database.transaction("drafts").objectStore("drafts");
-		const get = (id: string) => new Promise((resolve, reject) => {
-			const request = store.get(id);
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(request.error);
-		});
-		const [closedTabDraft, expiredDraft] = await Promise.all([get(sessionId), get(expiredId)]);
+		const get = (id: string) =>
+			new Promise((resolve, reject) => {
+				const request = store.get(id);
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+		const [closedTabDraft, expiredDraft] = await Promise.all([
+			get(sessionId),
+			get(expiredId),
+		]);
 		database.close();
 		return !closedTabDraft && !expiredDraft;
 	}, ids);
-	await expect.poll(() => nextPage.evaluate((id) => localStorage.getItem(`annotarama:pending-photo-deletion:${id}`), ids.sessionId)).toBeNull();
+	await expect
+		.poll(() =>
+			nextPage.evaluate(
+				(id) => localStorage.getItem(`annotarama:pending-photo-deletion:${id}`),
+				ids.sessionId,
+			),
+		)
+		.toBeNull();
 });

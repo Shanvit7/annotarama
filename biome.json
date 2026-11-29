@@ -9,10 +9,14 @@
 		"ignoreUnknown": false,
 		"includes": [
 			"**/src/**/*",
+			"**/e2e/**/*",
+			"**/scripts/**/*",
 			"**/.vscode/**/*",
 			"**/index.html",
 			"!**/dist",
 			"!**/.impeccable",
+			"!**/.agents",
+			"!**/node_modules",
 			"**/vite.config.ts",
 			"!**/src/routeTree.gen.ts",
 			"!**/src/styles.css"
@@ -22,7 +26,13 @@
 		"enabled": true,
 		"indentStyle": "tab"
 	},
-	"assist": { "actions": { "source": { "organizeImports": "on" } } },
+	"assist": {
+		"actions": {
+			"source": {
+				"organizeImports": "on"
+			}
+		}
+	},
 	"linter": {
 		"enabled": true,
 		"rules": {
@@ -30,8 +40,13 @@
 			"style": {
 				"useFilenamingConvention": {
 					"level": "error",
-					"options": { "filenameCases": ["kebab-case"] }
+					"options": {
+						"filenameCases": ["kebab-case"]
+					}
 				}
+			},
+			"suspicious": {
+				"noExplicitAny": "error"
 			}
 		}
 	},
@@ -40,7 +55,9 @@
 			"includes": ["src/routes/__root.tsx"],
 			"linter": {
 				"rules": {
-					"style": { "useFilenamingConvention": "off" }
+					"style": {
+						"useFilenamingConvention": "off"
+					}
 				}
 			}
 		}
