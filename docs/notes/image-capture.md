@@ -1,6 +1,6 @@
 # Image capture
 
-Code: `src/hooks/use-camera.ts`, `src/lib/worker/photo-encode.ts`.
+Code: `src/hooks/use-camera.ts` (state and orchestration), `src/lib/camera/camera-stream.ts` (acquisition and teardown), `src/lib/camera/capture-photo.ts` (native still capture, canvas fallback, JPEG encoding), `src/lib/camera/camera-torch.ts` (torch capabilities and constraints), `src/lib/worker/photo-encode.ts`.
 
 ## What we do
 
