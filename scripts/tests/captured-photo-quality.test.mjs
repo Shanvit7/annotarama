@@ -47,6 +47,29 @@ test("assesses saved-image pixels and closes decoded bitmap", async (t) => {
 	assert.equal(closed, true);
 });
 
+test("reuses the native capture bitmap instead of decoding the JPEG again", async (t) => {
+	let closed = false;
+	stubGlobal(t, "createImageBitmap", async () => {
+		throw new Error("should reuse the captured bitmap");
+	});
+	stubGlobal(t, "document", {
+		createElement: () => ({
+			getContext: () => ({
+				drawImage: () => {},
+				getImageData: () => ({ data: new Uint8ClampedArray(4 * 4 * 4) }),
+			}),
+		}),
+	});
+	const bitmap = {
+		width: 4,
+		height: 4,
+		close: () => (closed = true),
+	};
+
+	await assessCapturedPhoto(new Blob(), bitmap);
+	assert.equal(closed, true);
+});
+
 test("classifies deterministic sharp, blurred, and dark saved-photo pixels", async (t) => {
 	const width = 32;
 	const height = 32;

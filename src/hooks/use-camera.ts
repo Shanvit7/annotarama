@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { APP_IS_DEVELOPMENT } from "@/lib/constants";
 import { logger } from "@/lib/logger";
 import { encodePhoto } from "@/lib/worker";
 
@@ -40,7 +41,8 @@ export type CapturedPhoto = {
 	height: number;
 };
 
-type TorchCapabilities = MediaTrackCapabilities & { torch?: boolean };
+export type CameraResolution = { width: number; height: number };
+type TorchCapabilities = { torch?: boolean };
 type TorchConstraints = MediaTrackConstraints & {
 	advanced?: Array<MediaTrackConstraintSet & { torch?: boolean }>;
 };
@@ -51,20 +53,19 @@ type PhotoResolutionCapabilities = {
 	imageWidth?: { max?: number };
 	imageHeight?: { max?: number };
 };
-type PhotoResolution = { width: number; height: number };
+type PhotoResolution = CameraResolution;
+type NativePhotoCapture = {
+	photo: CapturedPhoto | null;
+	bitmap: ImageBitmap | null;
+};
+type CapturedPhotoForAnalysis = CapturedPhoto & {
+	analysisBitmap?: ImageBitmap;
+};
 
 const stopTracks = (stream: MediaStream) => {
 	stream.getTracks().forEach((track) => {
 		track.stop();
 	});
-};
-
-export const getMaxResolution = (
-	capabilities: MediaTrackCapabilities | undefined,
-): PhotoResolution | null => {
-	const width = capabilities?.width?.max ?? 0;
-	const height = capabilities?.height?.max ?? 0;
-	return width > 0 && height > 0 ? { width, height } : null;
 };
 
 export const getMaxPhotoResolution = (
@@ -77,7 +78,9 @@ export const getMaxPhotoResolution = (
 
 // Prefer the camera's own still-image pipeline: it bypasses the downscaled preview
 // frames the browser hands to <video>, so photos keep native sensor resolution.
-const captureNativePhoto = async (track: MediaStreamTrack) => {
+const captureNativePhoto = async (
+	track: MediaStreamTrack,
+): Promise<NativePhotoCapture> => {
 	const ImageCaptureCtor = (
 		globalThis as typeof globalThis & {
 			ImageCapture?: new (
@@ -92,9 +95,10 @@ const captureNativePhoto = async (track: MediaStreamTrack) => {
 		}
 	).ImageCapture;
 	if (!ImageCaptureCtor) {
-		return { photo: null, error: null };
+		return { photo: null, bitmap: null };
 	}
 
+	let nativeBlob: Blob;
 	let bitmap: ImageBitmap;
 	try {
 		const imageCapture = new ImageCaptureCtor(track);
@@ -107,7 +111,6 @@ const captureNativePhoto = async (track: MediaStreamTrack) => {
 			logger.warn("Could not read maximum photo resolution", capabilitiesError);
 		}
 
-		let nativeBlob: Blob;
 		if (photoResolution) {
 			try {
 				nativeBlob = await imageCapture.takePhoto({
@@ -121,32 +124,47 @@ const captureNativePhoto = async (track: MediaStreamTrack) => {
 		} else {
 			nativeBlob = await imageCapture.takePhoto();
 		}
-		// Bake EXIF rotation into pixels so annotation coordinates match what is on screen.
 		bitmap = await createImageBitmap(nativeBlob, {
 			imageOrientation: "from-image",
 		});
 	} catch (nativeError) {
 		// Not fatal: callers fall back to a canvas grab of the preview frame.
 		logger.warn("Native photo capture unavailable", nativeError);
-		return { photo: null, error: null };
+		return { photo: null, bitmap: null };
 	}
 
 	const { width, height } = bitmap;
-	const result = await encodeFrameToJpeg(
-		(context) => context.drawImage(bitmap, 0, 0),
-		width,
-		height,
-	);
-	bitmap.close();
-	return result;
+	// Reuse decoded pixels for saved-photo quality assessment; close after analysis.
+	return {
+		photo: { blob: nativeBlob, width, height },
+		bitmap,
+	};
 };
 
 const JPEG_QUALITY = 0.92;
 
+const sampleMeanLuminance = (source: CanvasImageSource) => {
+	const canvas = document.createElement("canvas");
+	canvas.width = 32;
+	canvas.height = 32;
+	const context = canvas.getContext("2d", { willReadFrequently: true });
+	if (!context) return null;
+	context.drawImage(source, 0, 0, canvas.width, canvas.height);
+	const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+	let total = 0;
+	for (let index = 0; index < data.length; index += 4) {
+		total +=
+			data[index] * 0.2126 +
+			data[index + 1] * 0.7152 +
+			data[index + 2] * 0.0722;
+	}
+	return Math.round(total / (data.length / 4));
+};
+
 // Shared 2D-context + JPEG encoding path. Returns a user-facing error instead of
 // throwing so a browser that blocks canvas readback fails visibly, not silently.
 const encodeFrameToJpeg = async (
-	draw: (context: CanvasRenderingContext2D) => void,
+	draw: (context: CanvasRenderingContext2D) => void | Promise<void>,
 	width: number,
 	height: number,
 ): Promise<
@@ -174,7 +192,7 @@ const encodeFrameToJpeg = async (
 	}
 
 	try {
-		draw(context as CanvasRenderingContext2D);
+		await draw(context);
 	} catch (drawError) {
 		logger.error("Could not draw the camera frame", drawError);
 		return {
@@ -188,7 +206,28 @@ const encodeFrameToJpeg = async (
 	}
 
 	try {
+		const sourceLuminance = APP_IS_DEVELOPMENT
+			? sampleMeanLuminance(canvas)
+			: null;
 		const blob = await encodePhoto(canvas, JPEG_QUALITY);
+		if (APP_IS_DEVELOPMENT) {
+			let jpegLuminance: number | null = null;
+			try {
+				const bitmap = await createImageBitmap(blob);
+				jpegLuminance = sampleMeanLuminance(bitmap);
+				bitmap.close();
+			} catch (diagnosticError) {
+				logger.debug("Could not inspect encoded camera JPEG", diagnosticError);
+			}
+			logger.debug("Camera capture luminance", {
+				source: "video-canvas",
+				width,
+				height,
+				bytes: blob.size,
+				sourceLuminance,
+				jpegLuminance,
+			});
+		}
 		return { photo: { blob, width, height }, error: null };
 	} catch (encodeError) {
 		logger.error("Photo encoding failed", encodeError);
@@ -260,10 +299,7 @@ export const useCamera = () => {
 	const [torchSupported, setTorchSupported] = useState(false);
 	const [torchEnabled, setTorchEnabled] = useState(false);
 	const [torchPending, setTorchPending] = useState(false);
-	const [resolution, setResolution] = useState<{
-		width: number;
-		height: number;
-	} | null>(null);
+	const [resolution, setResolution] = useState<CameraResolution | null>(null);
 	const [cameraIds, setCameraIds] = useState<string[]>([]);
 	const [activeCameraIndex, setActiveCameraIndex] = useState(0);
 	const selectedCameraIdRef = useRef<string | null>(null);
@@ -359,42 +395,6 @@ export const useCamera = () => {
 				return;
 			}
 
-			let maxResolution: PhotoResolution | null = null;
-			let currentSettings: MediaTrackSettings | undefined;
-			try {
-				maxResolution = getMaxResolution(
-					track.getCapabilities?.() as MediaTrackCapabilities | undefined,
-				);
-				currentSettings = track.getSettings?.();
-			} catch (capabilitiesError) {
-				logger.warn(
-					"Could not read maximum preview resolution",
-					capabilitiesError,
-				);
-			}
-			if (
-				maxResolution &&
-				(currentSettings?.width !== maxResolution.width ||
-					currentSettings?.height !== maxResolution.height)
-			) {
-				try {
-					await track.applyConstraints({
-						width: { ideal: maxResolution.width },
-						height: { ideal: maxResolution.height },
-						resizeMode: { ideal: "none" },
-					} as CameraTrackConstraints);
-				} catch (resolutionError) {
-					logger.warn(
-						"Could not request maximum preview resolution; keeping current mode",
-						resolutionError,
-					);
-				}
-				if (requestId !== requestIdRef.current) {
-					stopTracks(stream);
-					return;
-				}
-			}
-
 			streamRef.current = stream;
 			// iOS Safari kills the camera on background/lock/call; surface it instead of a frozen preview.
 			const onTrackEnded = () => {
@@ -445,10 +445,11 @@ export const useCamera = () => {
 			setResolution(width > 0 && height > 0 ? { width, height } : null);
 
 			try {
-				const capabilities = track.getCapabilities?.() as
-					| TorchCapabilities
+				const capabilities = track.getCapabilities?.();
+				const torchCapabilities = capabilities as
+					| (MediaTrackCapabilities & TorchCapabilities)
 					| undefined;
-				setTorchSupported(capabilities?.torch === true);
+				setTorchSupported(torchCapabilities?.torch === true);
 			} catch {
 				setTorchSupported(false);
 			}
@@ -493,70 +494,117 @@ export const useCamera = () => {
 		[releaseStream],
 	);
 
-	const capturePhoto = useCallback(async () => {
-		const video = videoRef.current;
-		const track = streamRef.current?.getVideoTracks()[0] ?? null;
-		const frameWidth = video?.videoWidth ?? 0;
-		const frameHeight = video?.videoHeight ?? 0;
+	const capturePhoto =
+		useCallback(async (): Promise<CapturedPhotoForAnalysis | null> => {
+			const video = videoRef.current;
+			const track = streamRef.current?.getVideoTracks()[0] ?? null;
+			const frameWidth = video?.videoWidth ?? 0;
+			const frameHeight = video?.videoHeight ?? 0;
 
-		if (!video || !track || frameWidth === 0 || frameHeight === 0) {
-			setError(
-				createCameraError(
-					"capture-not-ready",
-					"Wait for the camera preview, then try again.",
-				),
-			);
-			return null;
-		}
-
-		setStatus(CAMERA_STATUS.capturing);
-
-		try {
-			const nativeAttempt = await captureNativePhoto(track);
-			const fallback = nativeAttempt.photo
-				? null
-				: await encodeFrameToJpeg(
-						(context) =>
-							context.drawImage(video, 0, 0, frameWidth, frameHeight),
-						frameWidth,
-						frameHeight,
-					);
-			const capturedPhoto = nativeAttempt.photo ?? fallback?.photo ?? null;
-
-			if (!capturedPhoto) {
+			if (!video || !track || frameWidth === 0 || frameHeight === 0) {
 				setError(
-					nativeAttempt.error ??
+					createCameraError(
+						"capture-not-ready",
+						"Wait for the camera preview, then try again.",
+					),
+				);
+				return null;
+			}
+
+			setStatus(CAMERA_STATUS.capturing);
+
+			try {
+				if (video.requestVideoFrameCallback) {
+					await new Promise<void>((resolve) => {
+						video.requestVideoFrameCallback(() => resolve());
+					});
+				} else {
+					await new Promise<void>((resolve) =>
+						requestAnimationFrame(() => resolve()),
+					);
+				}
+
+				const isIOS =
+					/iphone|ipad|ipod/i.test(navigator.userAgent) ||
+					(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+				// Safari's ImageCapture blob raised WebKitBlobResource errors; use video canvas.
+				const useVideoCapture =
+					isIOS || navigator.vendor === "Apple Computer, Inc.";
+				const nativeAttempt = useVideoCapture
+					? { photo: null, bitmap: null }
+					: await captureNativePhoto(track);
+				logger.debug("Camera capture path", {
+					isIOS,
+					isAppleWebKit: navigator.vendor === "Apple Computer, Inc.",
+					useVideoCapture,
+					mode: nativeAttempt.photo ? "ImageCapture" : "video-canvas",
+					videoReadyState: video.readyState,
+					videoWidth: video.videoWidth,
+					videoHeight: video.videoHeight,
+					trackReadyState: track.readyState,
+					trackMuted: track.muted,
+					nativeLuminance: nativeAttempt.bitmap
+						? sampleMeanLuminance(nativeAttempt.bitmap)
+						: null,
+				});
+				const fallback = nativeAttempt.photo
+					? null
+					: await encodeFrameToJpeg(
+							async (context) => {
+								context.drawImage(video, 0, 0, frameWidth, frameHeight);
+								if (!useVideoCapture) return;
+								// WebKit Bug 153588: prime video-to-canvas, let AVFoundation
+								// publish a fresh frame, then draw the actual capture.
+								await new Promise<void>((resolve) =>
+									setTimeout(resolve, 1_000),
+								);
+								if (video.requestVideoFrameCallback) {
+									await new Promise<void>((resolve) => {
+										video.requestVideoFrameCallback(() => resolve());
+									});
+								}
+								context.drawImage(video, 0, 0, frameWidth, frameHeight);
+							},
+							frameWidth,
+							frameHeight,
+						);
+				const capturedPhoto = nativeAttempt.photo ?? fallback?.photo ?? null;
+
+				if (!capturedPhoto) {
+					setError(
 						fallback?.error ??
-						createCameraError(
-							"capture-unsupported",
-							"This browser cannot save photos. Try a different browser or device.",
-						),
+							createCameraError(
+								"capture-unsupported",
+								"This browser cannot save photos. Try a different browser or device.",
+							),
+					);
+					setStatus(CAMERA_STATUS.live);
+					return null;
+				}
+
+				photoRef.current = capturedPhoto;
+				setPhoto(capturedPhoto);
+				requestIdRef.current += 1;
+				releaseStream();
+				setTorchSupported(false);
+				setTorchEnabled(false);
+				setError(null);
+				setStatus(CAMERA_STATUS.captured);
+				return nativeAttempt.bitmap
+					? { ...capturedPhoto, analysisBitmap: nativeAttempt.bitmap }
+					: capturedPhoto;
+			} catch (captureError) {
+				logger.error("Photo capture failed", captureError);
+				setError(
+					createCameraError(
+						"capture-failed",
+						"Photo could not be captured. Try again.",
+					),
 				);
 				setStatus(CAMERA_STATUS.live);
 				return null;
 			}
-
-			photoRef.current = capturedPhoto;
-			setPhoto(capturedPhoto);
-			requestIdRef.current += 1;
-			releaseStream();
-			setTorchSupported(false);
-			setTorchEnabled(false);
-			setError(null);
-			setStatus(CAMERA_STATUS.captured);
-			return capturedPhoto;
-		} catch (captureError) {
-			logger.error("Photo capture failed", captureError);
-			setError(
-				createCameraError(
-					"capture-failed",
-					"Photo could not be captured. Try again.",
-				),
-			);
-			setStatus(CAMERA_STATUS.live);
-			return null;
-		}
-	}, [releaseStream]);
+		}, [releaseStream]);
 
 	const retakePhoto = useCallback(async () => {
 		photoRef.current = null;
@@ -603,6 +651,8 @@ export const useCamera = () => {
 		}
 
 		const requestId = ++torchRequestRef.current;
+		// Reflect the requested state immediately; mobile torch round-trips are slow.
+		setTorchEnabled(enabled);
 		setTorchPending(true);
 		try {
 			const constraints: TorchConstraints = { advanced: [{ torch: enabled }] };
@@ -619,11 +669,14 @@ export const useCamera = () => {
 		} catch (torchError) {
 			if (requestId !== torchRequestRef.current) return false;
 			logger.warn("Could not change torch state", torchError);
+			// Revert to what the track actually reports, or the opposite of the failed request.
 			try {
 				const actualTorchState = track.getSettings().torch;
-				if (actualTorchState !== undefined) setTorchEnabled(actualTorchState);
+				setTorchEnabled(
+					actualTorchState === undefined ? !enabled : actualTorchState,
+				);
 			} catch {
-				// Keep last confirmed state when browser cannot report torch state.
+				setTorchEnabled(!enabled);
 			}
 			setError(
 				createCameraError(

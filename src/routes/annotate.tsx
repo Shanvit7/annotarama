@@ -1,4 +1,3 @@
-import type { ImageAnnotation } from "@annotorious/react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { useEffect, useState } from "react";
@@ -7,6 +6,7 @@ import { AnnotationConfirmation } from "@/components/molecules/annotation-confir
 import { PhotoRestorePlaceholder } from "@/components/organisms/camera-capture/photo-restore-placeholder";
 import { CapturedPhotoSummary } from "@/components/organisms/camera-live-quality";
 import { ImageAnnotationEditor } from "@/components/organisms/image-annotation-editor";
+import { hasAnnotationText } from "@/lib/annotation-text";
 import { TOAST_DURATION_MS } from "@/lib/constants";
 import { logger } from "@/lib/logger";
 import {
@@ -25,16 +25,6 @@ const formatFileSize = (bytes: number) => {
 	const unit = isMegabytes ? "MB" : "KB";
 	return `${(bytes / unitSize).toFixed(1)} ${unit}`;
 };
-
-const hasAnnotationText = (annotations: ImageAnnotation[] | undefined) =>
-	(annotations ?? []).some((annotation) =>
-		annotation.bodies.some(
-			(body) =>
-				body.purpose === "commenting" &&
-				typeof body.value === "string" &&
-				body.value.trim() !== "",
-		),
-	);
 
 const AnnotatePage = () => {
 	const navigate = useNavigate();

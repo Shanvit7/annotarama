@@ -82,13 +82,24 @@ export const CameraCapture = () => {
 			setDraftStatus(PHOTO_DRAFT_STATUS.saved);
 			return;
 		}
-		const capturedQuality = await assessCapturedPhoto(capturedPhoto.blob);
+		const capturedQuality = await assessCapturedPhoto(
+			capturedPhoto.blob,
+			capturedPhoto.analysisBitmap,
+		);
 		setPhotoQuality(capturedQuality);
 		setIsAnalyzingPhoto(false);
 		if (!draftId) return;
 
 		try {
-			await savePhotoDraft(draftId, capturedPhoto, capturedQuality);
+			await savePhotoDraft(
+				draftId,
+				{
+					blob: capturedPhoto.blob,
+					width: capturedPhoto.width,
+					height: capturedPhoto.height,
+				},
+				capturedQuality,
+			);
 			setIsPhotoSaving(false);
 			setInitialAnnotations([]);
 			setDraftStatus(PHOTO_DRAFT_STATUS.saved);

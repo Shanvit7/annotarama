@@ -28,7 +28,7 @@ type CameraPreviewControlsProps = {
 export const CapturingOverlay = () => (
 	<output
 		aria-live="polite"
-		className="absolute inset-0 z-20 grid place-items-center bg-secondary/45 p-6 text-surface backdrop-blur-sm"
+		className="absolute inset-0 z-20 grid place-items-center bg-secondary/60 p-6 text-surface"
 	>
 		<div className="relative flex flex-col items-center gap-3 text-center">
 			<div className="grid size-16 place-items-center rounded-full border-2 border-surface/80 bg-secondary/50 shadow-lg">
@@ -125,18 +125,10 @@ const LiveCameraButtons = ({
 					disabled={torchPending}
 					aria-busy={torchPending}
 					aria-pressed={torchEnabled}
-					aria-label={
-						torchPending
-							? `Turning torch ${torchEnabled ? "off" : "on"}`
-							: torchEnabled
-								? "Turn torch off"
-								: "Turn torch on"
-					}
-					className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-70"
+					aria-label={torchEnabled ? "Turn torch off" : "Turn torch on"}
+					className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait"
 				>
-					{torchPending ? (
-						<LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
-					) : torchEnabled ? (
+					{torchEnabled ? (
 						<Zap aria-hidden="true" className="size-5" />
 					) : (
 						<ZapOff aria-hidden="true" className="size-5" />
