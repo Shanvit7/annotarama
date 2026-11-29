@@ -443,7 +443,7 @@ test("capture, label annotation, and restore after refresh", async ({
 	).toBeVisible();
 	await expect(
 		page.getByText(
-			"Zoom in, then scroll to pan · Click a box to move or resize · Drag empty space to draw",
+			"Click a box to move or resize · Drag empty space to draw · Scroll to move around a zoomed photo",
 			{ exact: true },
 		),
 	).toBeHidden();
@@ -473,7 +473,7 @@ test("capture, label annotation, and restore after refresh", async ({
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await expect(
 		page.getByText(
-			"Zoom in, then scroll to pan · Click a box to move or resize · Drag empty space to draw",
+			"Click a box to move or resize · Drag empty space to draw · Scroll to move around a zoomed photo",
 			{ exact: true },
 		),
 	).toBeVisible();

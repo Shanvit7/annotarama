@@ -63,13 +63,12 @@ const ImageAnnotationEditor = ({
 								Drag to draw · Tap a box to edit
 							</span>
 							<span className="hidden lg:inline">
-								<span className="font-medium text-primary">
-									Zoom in, then scroll
-								</span>{" "}
-								to pan · <span className="font-medium text-primary">Click</span>{" "}
-								a box to move or resize ·{" "}
+								<span className="font-medium text-primary">Click</span> a box to
+								move or resize ·{" "}
 								<span className="font-medium text-primary">Drag</span> empty
-								space to draw
+								space to draw ·{" "}
+								<span className="font-medium text-primary">Scroll</span> to move
+								around a zoomed photo
 							</span>
 						</p>
 						<details className="relative z-20 shrink-0 lg:hidden [&_summary::-webkit-details-marker]:hidden">

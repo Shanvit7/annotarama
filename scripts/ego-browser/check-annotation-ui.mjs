@@ -108,7 +108,7 @@ const visibleGestureGuidance = () =>
 	});
 assert.equal(
 	await visibleGestureGuidance(),
-	"Click a box to move or resize · Drag empty space to draw",
+	"Click a box to move or resize · Drag empty space to draw · Scroll to move around a zoomed photo",
 );
 const photoDetailsButton = 'button:has-text("Photo details")';
 const photoDetailsExpanded = () =>
@@ -241,7 +241,7 @@ await page.cdp("Emulation.setDeviceMetricsOverride", {
 await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
 assert.equal(
 	await visibleGestureGuidance(),
-	"Pinch out/in to zoom · Draw: drag empty space · Move: drag an existing box · Resize: tap a box, then drag a handle",
+	"Drag to draw · Tap a box to edit",
 );
 assert.equal(
 	await page.evaluate(() =>
@@ -435,7 +435,7 @@ for (const [width, height] of [
 			() =>
 				document
 					.querySelector('[aria-label="Fit photo to view"]')
-					.textContent.trim() === "100%",
+					.previousElementSibling.textContent.trim() === "100%",
 		);
 	}
 	await page.evaluate(() => {
@@ -520,8 +520,8 @@ for (const [width, height] of [
 	);
 	assert.equal(
 		sectionOrder.zoomControlsVisible,
-		width >= 1024,
-		`manual zoom controls are desktop-only at ${width}×${height}`,
+		true,
+		`manual zoom controls remain available at ${width}×${height}`,
 	);
 	assert.equal(
 		bounds.overflow,
@@ -554,7 +554,7 @@ for (const [width, height] of [
 			() =>
 				document
 					.querySelector('[aria-label="Fit photo to view"]')
-					.textContent.trim() === "125%",
+					.previousElementSibling.textContent.trim() === "125%",
 		);
 		const zoomed = await page.evaluate(() => {
 			const image = document.querySelector('img[alt^="Captured scene"]');
@@ -617,14 +617,14 @@ for (const [width, height] of [
 			() =>
 				document
 					.querySelector('[aria-label="Fit photo to view"]')
-					.textContent.trim() === "100%",
+					.previousElementSibling.textContent.trim() === "100%",
 		);
 		await page.click('[aria-label="Zoom out"]');
 		await page.waitForFunction(
 			() =>
 				document
 					.querySelector('[aria-label="Fit photo to view"]')
-					.textContent.trim() === "75%",
+					.previousElementSibling.textContent.trim() === "75%",
 		);
 		const zoomedOut = await page.evaluate(() => {
 			const image = document.querySelector('img[alt^="Captured scene"]');
@@ -661,7 +661,7 @@ for (const [width, height] of [
 			() =>
 				document
 					.querySelector('[aria-label="Fit photo to view"]')
-					.textContent.trim() === "100%",
+					.previousElementSibling.textContent.trim() === "100%",
 		);
 		assert.equal(
 			await page.evaluate(
