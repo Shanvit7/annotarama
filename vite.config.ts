@@ -21,6 +21,10 @@ const config = defineConfig({
 		viteReact(),
 		tailwindcss(),
 	],
+	// Prerender fetches the Vite preview server over HTTP; pinning the host
+	// keeps that URL on IPv4 so CI runners without a usable ::1 loopback
+	// cannot time out on `fetch failed`.
+	preview: { host: "127.0.0.1" },
 });
 
 export default config;
