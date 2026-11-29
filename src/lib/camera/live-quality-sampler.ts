@@ -4,12 +4,12 @@ import {
 	combineCapturedMetrics,
 	createQualityFilter,
 	type LiveQuality,
-	meanAbsoluteDifference,
 	NATIVE_FOCUS_THRESHOLDS,
 	nativeCropRect,
 	overallStatus,
 	type PixelMetrics,
 	rgbaToGray,
+	sceneMotion,
 	unknownQuality,
 } from "@/lib/camera/quality";
 
@@ -84,7 +84,7 @@ export const startLiveQuality = (
 	) => {
 		const motion =
 			hasPrevious && gap <= 1_500
-				? meanAbsoluteDifference(gray, previous)
+				? sceneMotion(gray, previous, analysisSize(width, height).width, gap)
 				: null;
 		const checks = filter(metrics, motion);
 		publish({

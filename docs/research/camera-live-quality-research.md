@@ -48,5 +48,5 @@ User clarified that quality cues include resolution/pixelation **and** blur/focu
 ## Implementation update (2026-11-29)
 
 - Live sharpness uses an unscaled center crop up to 512 × 512 video-stream pixels; lighting and motion use the full frame downscaled to a 320 px longest side. This supersedes the initial suggestion to derive sharpness only from a downscaled frame, which can hide softness.
-- Live and saved-photo sharpness use the same 800 / 250 Laplacian-variance thresholds. They remain heuristic and uncalibrated; video and still sources can differ in resolution and processing.
+- Live and saved-photo sharpness use the same provisional 250 / 25 Laplacian-variance thresholds; these favor ordinary object contours over text-like edge density and still need physical-device calibration. They remain heuristic and uncalibrated; video and still sources can differ in resolution and processing.
 - `requestVideoFrameCallback` counts as a fresh frame even when `video.currentTime` stays unchanged; the timer fallback still checks media-time advancement. Unit tests cover threshold retention after source reset and stationary media time; E2E simulates this on rear and front cameras. Physical Android validation remains outstanding.

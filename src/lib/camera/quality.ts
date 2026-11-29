@@ -65,12 +65,13 @@ export const unknownQuality: LiveQuality = {
 };
 
 export type FocusThresholds = { good: number; warning: number };
-// Tuned on 320px preview frames, where sensor detail is already lost.
+// Old preview-only thresholds; retained for direct metric callers and tests.
 const PREVIEW_FOCUS_THRESHOLDS: FocusThresholds = { good: 150, warning: 60 };
-// Tuned on 1:1 sensor pixels, where real detail lives; a soft still lands far below.
+// Provisional object-photo thresholds: clean silhouettes can score 40–120
+// without being blurry; retain a higher good cutoff for genuinely soft detail.
 export const NATIVE_FOCUS_THRESHOLDS: FocusThresholds = {
-	good: 800,
-	warning: 250,
+	good: 250,
+	warning: 25,
 };
 
 // Largest native (unscaled) square used for still-photo focus analysis.
@@ -165,16 +166,47 @@ export const analyzeGray = (
 	};
 };
 
-export const meanAbsoluteDifference = (
+export const sceneMotion = (
 	current: Uint8Array,
 	previous: Uint8Array | null,
+	width: number,
+	gapMs: number,
 ) => {
-	if (!previous || !current.length || current.length !== previous.length)
+	if (
+		!previous ||
+		!current.length ||
+		current.length !== previous.length ||
+		!Number.isInteger(width) ||
+		width <= 0 ||
+		!Number.isFinite(gapMs) ||
+		gapMs <= 0 ||
+		current.length % width !== 0
+	)
 		return null;
+	let exposure = 0;
+	for (let i = 0; i < current.length; i++) exposure += current[i] - previous[i];
+	exposure /= current.length;
+
+	// Average 4×4 blocks before comparing: sensor noise and tiny handheld
+	// jitter must not count as large scene motion. Ignore global exposure drift.
+	// ponytail: additive exposure correction; spatial flicker can still register.
+	const height = current.length / width;
 	let total = 0;
-	for (let i = 0; i < current.length; i++)
-		total += Math.abs(current[i] - previous[i]);
-	return total / current.length;
+	for (let y = 0; y < height; y += 4) {
+		for (let x = 0; x < width; x += 4) {
+			let difference = 0;
+			let count = 0;
+			for (let dy = y; dy < Math.min(y + 4, height); dy++) {
+				for (let dx = x; dx < Math.min(x + 4, width); dx++) {
+					const i = dy * width + dx;
+					difference += current[i] - previous[i];
+					count++;
+				}
+			}
+			total += Math.abs(difference / count - exposure) * count;
+		}
+	}
+	return (total / current.length) * (200 / gapMs);
 };
 
 export const assessPhoto = ({
@@ -424,7 +456,7 @@ export const qualitySuggestion = (
 		QUALITY_STATUS.warning,
 	] as const) {
 		if (quality.stability === severity)
-			return "Hold the camera steady and wait for movement to settle.";
+			return "Wait for scene movement to settle before capturing.";
 		if (quality.lighting === severity) {
 			if (quality.lightingDirection === LIGHTING_DIRECTION.mixed)
 				return "Avoid glare and deep shadows.";
@@ -435,7 +467,7 @@ export const qualitySuggestion = (
 				: "Increase ambient light.";
 		}
 		if (quality.focus === severity)
-			return "Allow the camera to focus or adjust your distance.";
+			return "Check the target detail; smooth surfaces can look soft.";
 	}
 	return "Estimates only. You can capture at any time.";
 };
