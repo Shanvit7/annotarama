@@ -357,7 +357,10 @@ console.log({
 		path: "/tmp/annotarama-live-framing-guide.png",
 	}),
 });
-// Force worker startup failure once and verify main-thread fallback still saves current frame.
+// Force capture-worker startup failure; the live-quality worker may already exist.
+const workersBeforeCapture = await page.evaluate(
+	() => window.cameraQA.workerCreations,
+);
 if (await page.evaluate(() => window.cameraQA.workerSupported)) {
 	await page.evaluate(() => {
 		window.cameraQA.failNextWorkerCreation = true;
@@ -372,8 +375,8 @@ assert.ok(
 if (await page.evaluate(() => window.cameraQA.workerSupported)) {
 	assert.equal(
 		await page.evaluate(() => window.cameraQA.workerCreations),
-		1,
-		"fallback follows failed worker startup",
+		workersBeforeCapture + 1,
+		"fallback follows failed capture-worker startup",
 	);
 }
 const firstCaptureDetails = await page.evaluate(

@@ -8,6 +8,7 @@ import {
 	NATIVE_FOCUS_THRESHOLDS,
 	nativeCropRect,
 	overallStatus,
+	type PixelMetrics,
 	rgbaToGray,
 	unknownQuality,
 } from "@/lib/camera/quality";
@@ -21,8 +22,8 @@ export const startLiveQuality = (
 	const context = canvas.getContext("2d", { willReadFrequently: true });
 	const cropCanvas = document.createElement("canvas");
 	const cropContext = cropCanvas.getContext("2d", { willReadFrequently: true });
-	let current = new Uint8Array(0);
-	let previous = new Uint8Array(0);
+	let current: Uint8Array = new Uint8Array(0);
+	let previous: Uint8Array = new Uint8Array(0);
 	let cropGray = new Uint8Array(0);
 	// Same native-pixel thresholds as the saved photo, so "good" in the preview
 	// means the still will pass the same sharpness test.
@@ -39,6 +40,14 @@ export const startLiveQuality = (
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let stopped = false;
 	let published = unknownQuality;
+	let generation = 0;
+	let busy = false;
+	let jobStarted = 0;
+	let sampleInterval = 200;
+	let useWorker =
+		typeof Worker !== "undefined" &&
+		typeof OffscreenCanvas !== "undefined" &&
+		typeof createImageBitmap === "function";
 
 	const publish = (next: LiveQuality) => {
 		if (
@@ -55,6 +64,7 @@ export const startLiveQuality = (
 		onQuality(next);
 	};
 	const reset = (unavailable = false) => {
+		generation++;
 		filter = createQualityFilter(NATIVE_FOCUS_THRESHOLDS);
 		hasPrevious = false;
 		lastSample = 0;
@@ -66,8 +76,29 @@ export const startLiveQuality = (
 		frameId = null;
 		timer = null;
 	};
+	const complete = (
+		metrics: PixelMetrics,
+		gray: Uint8Array,
+		now: number,
+		gap: number,
+	) => {
+		const motion =
+			hasPrevious && gap <= 1_500
+				? meanAbsoluteDifference(gray, previous)
+				: null;
+		const checks = filter(metrics, motion);
+		publish({
+			...checks,
+			overall: overallStatus(checks),
+			preview: { width, height },
+			unavailable: false,
+		});
+		previous = gray;
+		hasPrevious = true;
+		lastSample = now;
+	};
 	const sample = (now: number, freshVideoFrame = false) => {
-		if (lastSample && now - lastSample < 200) return;
+		if (busy || (lastSample && now - lastSample < sampleInterval)) return;
 		const stream = video.srcObject;
 		const track =
 			stream instanceof MediaStream ? stream.getVideoTracks()[0] : undefined;
@@ -99,7 +130,42 @@ export const startLiveQuality = (
 		}
 		if (!freshVideoFrame && video.currentTime === lastMediaTime) return;
 		const gap = now - lastSample;
-		if (lastSample && gap > 400) reset();
+		if (useWorker) {
+			busy = true;
+			jobStarted = now;
+			const version = generation;
+			lastMediaTime = video.currentTime;
+			lastSample = now;
+			void import("@/lib/worker/photo-quality")
+				.then(({ analyzeLiveFrameInWorker }) => analyzeLiveFrameInWorker(video))
+				.then(({ metrics, gray }) => {
+					if (stopped || version !== generation) return;
+					if (
+						video.srcObject !== source ||
+						video.videoWidth !== width ||
+						video.videoHeight !== height
+					) {
+						reset();
+						return;
+					}
+					complete(metrics, gray, now, gap);
+				})
+				.catch(() => {
+					if (stopped || version !== generation) return;
+					// Older mobile browsers may expose Worker but lack its canvas API.
+					useWorker = false;
+					reset(true);
+				})
+				.finally(() => {
+					busy = false;
+					// Back pressure: slow devices sample less, never queue camera frames.
+					sampleInterval = Math.min(
+						1_000,
+						Math.max(200, (performance.now() - now) * 2),
+					);
+				});
+			return;
+		}
 		try {
 			if (!context) throw new Error("Canvas unavailable");
 			const size = analysisSize(width, height);
@@ -153,23 +219,18 @@ export const startLiveQuality = (
 			const cropMetrics = analyzeGray(cropGray, crop.width, crop.height);
 			if (!cropMetrics) throw new Error("Invalid crop dimensions");
 
-			const motion =
-				hasPrevious && gap >= 100 && gap <= 400
-					? meanAbsoluteDifference(current, previous)
-					: null;
-			const checks = filter(
+			const reusable = previous;
+			complete(
 				combineCapturedMetrics(cropMetrics, frameMetrics),
-				motion,
+				current,
+				now,
+				gap,
 			);
-			publish({
-				...checks,
-				overall: overallStatus(checks),
-				preview: { width, height },
-				unavailable: false,
-			});
-			[previous, current] = [current, previous];
-			hasPrevious = true;
-			lastSample = now;
+			current = reusable;
+			sampleInterval = Math.min(
+				1_000,
+				Math.max(200, (performance.now() - now) * 2),
+			);
 			lastMediaTime = video.currentTime;
 		} catch {
 			reset(true);
@@ -187,7 +248,12 @@ export const startLiveQuality = (
 		timer = null;
 		if (stopped || document.hidden) return;
 		const now = performance.now();
-		if (lastSample && now - lastSample > 400) reset(true);
+		if (busy && now - jobStarted > 2_000) {
+			// Independent of resets: orientation/visibility must not hide a hung job.
+			useWorker = false;
+			busy = false;
+			reset(true);
+		} else if (lastSample && now - lastSample > 2_000) reset(true);
 		else if (!lastSample && now - samplingSince > 2_000) reset(true);
 		// Keep timer sampling as a fallback: mobile browsers can stop delivering
 		// video-frame callbacks while the preview itself continues updating.

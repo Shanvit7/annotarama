@@ -125,10 +125,20 @@ const LiveCameraButtons = ({
 					disabled={torchPending}
 					aria-busy={torchPending}
 					aria-pressed={torchEnabled}
-					aria-label={torchEnabled ? "Turn torch off" : "Turn torch on"}
+					aria-label={
+						torchPending
+							? torchEnabled
+								? "Turning torch off…"
+								: "Turning torch on…"
+							: torchEnabled
+								? "Turn torch off"
+								: "Turn torch on"
+					}
 					className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait"
 				>
-					{torchEnabled ? (
+					{torchPending ? (
+						<LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
+					) : torchEnabled ? (
 						<Zap aria-hidden="true" className="size-5" />
 					) : (
 						<ZapOff aria-hidden="true" className="size-5" />

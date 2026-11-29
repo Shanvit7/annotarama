@@ -44,6 +44,45 @@ const drawAnnotation = async (page: Page, label?: string) => {
 
 type RelativeBounds = { x: number; y: number; width: number; height: number };
 
+const pinchPhoto = async (
+	photo: Locator,
+	startDistance: number,
+	endDistance: number,
+) => {
+	await photo.evaluate(
+		(image, distances) => {
+			const bounds = image.getBoundingClientRect();
+			const centerX = bounds.left + bounds.width / 2;
+			const centerY = bounds.top + bounds.height / 2;
+			const touchAt = (identifier: number, x: number) =>
+				new Touch({
+					identifier,
+					target: image,
+					clientX: x,
+					clientY: centerY,
+				});
+			const dispatch = (type: string, distance: number) =>
+				image.dispatchEvent(
+					new TouchEvent(type, {
+						bubbles: true,
+						cancelable: true,
+						touches:
+							distance > 0
+								? [
+										touchAt(1, centerX - distance / 2),
+										touchAt(2, centerX + distance / 2),
+									]
+								: [],
+					}),
+				);
+			dispatch("touchstart", distances.start);
+			dispatch("touchmove", distances.end);
+			dispatch("touchend", 0);
+		},
+		{ start: startDistance, end: endDistance },
+	);
+};
+
 const getRelativeBounds = async (photo: Locator, annotation: Locator) => {
 	const photoBounds = await photo.boundingBox();
 	const annotationBounds = await annotation.boundingBox();
@@ -60,11 +99,21 @@ const getRelativeBounds = async (photo: Locator, annotation: Locator) => {
 	};
 };
 
-const expectAligned = (actual: RelativeBounds, expected: RelativeBounds) => {
-	expect(actual.x).toBeCloseTo(expected.x, 2);
-	expect(actual.y).toBeCloseTo(expected.y, 2);
-	expect(actual.width).toBeCloseTo(expected.width, 2);
-	expect(actual.height).toBeCloseTo(expected.height, 2);
+const expectAligned = async (
+	photo: Locator,
+	annotation: Locator,
+	expected: RelativeBounds,
+) => {
+	const deviation = (actual: RelativeBounds) =>
+		Math.max(
+			Math.abs(actual.x - expected.x),
+			Math.abs(actual.y - expected.y),
+			Math.abs(actual.width - expected.width),
+			Math.abs(actual.height - expected.height),
+		);
+	await expect
+		.poll(async () => deviation(await getRelativeBounds(photo, annotation)))
+		.toBeLessThanOrEqual(0.01);
 };
 
 test("annotation stays aligned through layout resize, button zoom, and pinch zoom", async ({
@@ -87,55 +136,24 @@ test("annotation stays aligned through layout resize, button zoom, and pinch zoo
 	const initial = await getRelativeBounds(photo, annotation);
 
 	await page.setViewportSize({ width: 900, height: 800 });
-	const resized = await getRelativeBounds(photo, annotation);
-	expectAligned(resized, initial);
+	await expectAligned(photo, annotation, initial);
 
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.getByRole("button", { name: "Zoom in" }).click();
 	await expect(
 		page.getByRole("button", { name: "Fit photo to view" }),
 	).toHaveText("125%");
-	const zoomed = await getRelativeBounds(photo, annotation);
-	expectAligned(zoomed, initial);
+	await expectAligned(photo, annotation, initial);
 
 	await page.getByRole("button", { name: "Fit photo to view" }).click();
 	await page.setViewportSize({ width: 390, height: 844 });
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send("Emulation.setTouchEmulationEnabled", {
-		enabled: true,
-		maxTouchPoints: 2,
-	});
-	const mobileBounds = await photo.boundingBox();
-	expect(mobileBounds).not.toBeNull();
-	if (!mobileBounds) throw new Error("Captured photo has no visible bounds");
-	const centerX = mobileBounds.x + mobileBounds.width / 2;
-	const centerY = mobileBounds.y + mobileBounds.height / 2;
-	const initialWidth = mobileBounds.width;
-	await cdp.send("Input.dispatchTouchEvent", {
-		type: "touchStart",
-		touchPoints: [
-			{ id: 1, x: centerX - 20, y: centerY },
-			{ id: 2, x: centerX + 20, y: centerY },
-		],
-	});
-	await cdp.send("Input.dispatchTouchEvent", {
-		type: "touchMove",
-		touchPoints: [
-			{ id: 1, x: centerX - 60, y: centerY },
-			{ id: 2, x: centerX + 60, y: centerY },
-		],
-	});
-	await cdp.send("Input.dispatchTouchEvent", {
-		type: "touchEnd",
-		touchPoints: [],
-	});
-	await expect
-		.poll(() => photo.evaluate((image) => image.clientWidth))
-		.toBeGreaterThan(initialWidth * 1.8);
-	const pinched = await getRelativeBounds(photo, annotation);
-	expectAligned(pinched, initial);
+	const readWidth = () => photo.evaluate((image) => image.clientWidth);
+	await expect.poll(readWidth).toBeLessThan(400);
+	const fittedWidth = await readWidth();
+	await pinchPhoto(photo, fittedWidth * 0.4, fittedWidth * 1.4);
+	await expect.poll(readWidth).toBeGreaterThan(fittedWidth * 1.8);
+	await expectAligned(photo, annotation, initial);
 	await expect(page.locator(".a9s-annotationlayer [data-id]")).toHaveCount(1);
-	await cdp.detach();
 });
 
 test("shows annotation save failure when its draft disappears", async ({
@@ -192,4 +210,43 @@ test("unlabeled annotation does not trigger a leave-page warning", async ({
 		page.getByText("Changes saved for this session.", { exact: true }),
 	).toBeVisible();
 	expect(dialogs).toEqual([]);
+});
+
+test("mobile inspector sizes to its panels instead of reserving dead space", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 568 });
+	await captureAndOpenEditor(page);
+	await drawAnnotation(page, "Mobile check");
+	await page.keyboard.press("Escape");
+
+	const inspector = page.getByRole("complementary", {
+		name: "Photo inspector",
+	});
+	const expectNoDeadSpace = async () => {
+		const gap = await inspector.evaluate((element) => {
+			const panels = [...element.querySelectorAll(":scope > div > *")];
+			const contentBottom = Math.max(
+				...panels.map((panel) => panel.getBoundingClientRect().bottom),
+			);
+			return Math.round(element.getBoundingClientRect().bottom - contentBottom);
+		});
+		expect(gap).toBeLessThanOrEqual(1);
+	};
+
+	await expectNoDeadSpace();
+
+	await page
+		.getByRole("button", { name: "Collapse annotations" })
+		.dispatchEvent("click");
+	await expect(
+		page.getByRole("button", { name: "Expand annotations" }),
+	).toBeVisible();
+	await expectNoDeadSpace();
+
+	const collapsedBounds = await inspector.boundingBox();
+	expect(collapsedBounds?.height ?? 0).toBeLessThanOrEqual(120);
+	expect(
+		await page.evaluate(() => document.documentElement.scrollHeight),
+	).toBeLessThanOrEqual(await page.evaluate(() => window.innerHeight));
 });

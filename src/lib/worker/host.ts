@@ -48,10 +48,13 @@ const getHost = (WorkerClass: WorkerConstructor): WorkerHost => {
 		}
 		request.resolve(event.data.result);
 	};
-	worker.onerror = (event) => {
+	const fail = (message: string) => {
 		hosts.delete(WorkerClass);
-		failAll(host, event.message || "Worker failed");
+		worker.terminate();
+		failAll(host, message);
 	};
+	worker.onerror = (event) => fail(event.message || "Worker failed");
+	worker.onmessageerror = () => fail("Worker reply could not be read");
 
 	hosts.set(WorkerClass, host);
 	return host;
@@ -62,14 +65,32 @@ export const runInWorker = async <T>(
 	WorkerClass: WorkerConstructor,
 	payload: Record<string, unknown>,
 	transfer: Transferable[] = [],
+	timeoutMs = 15_000,
 ): Promise<T> => {
 	const host = getHost(WorkerClass);
 	return await new Promise<T>((resolve, reject) => {
 		const id = ++nextRequestId;
+		const timer = setTimeout(() => {
+			hosts.delete(WorkerClass);
+			host.worker.terminate();
+			failAll(host, "Image processing timed out");
+		}, timeoutMs);
 		host.pending.set(id, {
-			resolve: (value) => resolve(value as T),
-			reject,
+			resolve: (value) => {
+				clearTimeout(timer);
+				resolve(value as T);
+			},
+			reject: (error) => {
+				clearTimeout(timer);
+				reject(error);
+			},
 		});
-		host.worker.postMessage({ ...payload, id }, transfer);
+		try {
+			host.worker.postMessage({ ...payload, id }, transfer);
+		} catch (error) {
+			host.pending.delete(id);
+			clearTimeout(timer);
+			reject(error);
+		}
 	});
 };

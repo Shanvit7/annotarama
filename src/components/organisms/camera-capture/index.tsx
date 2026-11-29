@@ -66,7 +66,10 @@ export const CameraCapture = () => {
 	const isLive = status === CAMERA_STATUS.live;
 	const isCaptured = status === CAMERA_STATUS.captured && photo !== null;
 	const isReviewingPhoto = isCaptured;
-	const liveQuality = useLiveImageQuality(videoRef, isLive);
+	const liveQuality = useLiveImageQuality(
+		videoRef,
+		isLive && !camera.torchPending,
+	);
 	const liveBorderClass = getLiveBorderClass(liveQuality);
 	const handleCapture = async () => {
 		setPhotoQuality(null);

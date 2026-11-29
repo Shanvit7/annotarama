@@ -221,7 +221,7 @@ const getSummaryPresentation = (
 	const isOverlay = variant === "overlay";
 	return {
 		sectionClass: isOverlay
-			? "pointer-events-none absolute left-1/2 top-3 z-10 w-[calc(100%_-_1.5rem)] max-w-[30rem] -translate-x-1/2 rounded-xl border border-surface/20 bg-secondary/80 p-2.5 text-left text-surface shadow-lg backdrop-blur-sm"
+			? "pointer-events-none absolute left-1/2 top-3 z-10 w-[calc(100%_-_1.5rem)] max-w-[30rem] -translate-x-1/2 rounded-xl border border-surface/25 bg-secondary/65 p-2.5 text-left text-surface shadow-lg backdrop-blur-md"
 			: "min-w-0 shrink-0 border-b border-border/60 px-4 pb-4",
 		heading: isOverlay
 			? `Photo quality · ${photoQualityLabels[status]}`

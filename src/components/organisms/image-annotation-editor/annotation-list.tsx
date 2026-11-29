@@ -64,7 +64,7 @@ export const AnnotationList = ({
 	return (
 		<section
 			aria-label="Annotations"
-			className={`order-1 flex min-h-12 flex-none flex-col overflow-hidden bg-surface text-left transition-[height] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none lg:h-auto lg:flex-[1_1_0%] lg:order-2 [@media(max-height:34rem)_and_(min-width:40rem)]:order-2 [@media(max-height:34rem)_and_(min-width:40rem)]:h-auto [@media(max-height:34rem)_and_(min-width:40rem)]:min-h-48 [@media(max-height:34rem)_and_(min-width:40rem)]:flex-none ${isCollapsed ? "h-12" : "h-[min(32dvh,calc(100dvh-18rem))]"}`}
+			className={`order-1 flex min-h-12 flex-none flex-col overflow-hidden bg-surface text-left transition-[max-height] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none lg:h-auto lg:max-h-none lg:flex-[1_1_0%] lg:order-2 [@media(max-height:34rem)_and_(min-width:40rem)]:order-2 [@media(max-height:34rem)_and_(min-width:40rem)]:h-auto [@media(max-height:34rem)_and_(min-width:40rem)]:min-h-48 [@media(max-height:34rem)_and_(min-width:40rem)]:max-h-none [@media(max-height:34rem)_and_(min-width:40rem)]:flex-none ${isCollapsed ? "h-12" : "max-h-[min(32dvh,calc(100dvh-18rem))]"}`}
 		>
 			<CollapsiblePanel
 				open={!isCollapsed}
