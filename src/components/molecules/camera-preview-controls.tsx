@@ -47,7 +47,7 @@ type CameraStartPromptProps = Pick<
 
 const CameraStartPrompt = ({ status, onStart }: CameraStartPromptProps) => (
 	<div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-secondary/15 p-4">
-		<p className="m-0 max-w-xs font-mono text-base leading-6 text-surface">
+		<p className="m-0 max-w-xs font-sans text-base leading-6 text-surface">
 			{status === CAMERA_STATUS.requesting
 				? "Allow camera access in your browser if asked."
 				: "Start the camera to see a live preview."}
@@ -56,7 +56,7 @@ const CameraStartPrompt = ({ status, onStart }: CameraStartPromptProps) => (
 			type="button"
 			disabled={status === CAMERA_STATUS.requesting}
 			onClick={onStart}
-			className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-surface px-6 font-mono font-semibold text-primary shadow-sm transition-colors hover:bg-primary-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-70"
+			className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-surface px-6 font-sans font-semibold text-primary shadow-sm transition-colors hover:bg-primary-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-70"
 		>
 			<Camera aria-hidden="true" className="size-5" />
 			{status === CAMERA_STATUS.requesting

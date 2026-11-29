@@ -1,6 +1,7 @@
 import type { ImageAnnotation } from "@annotorious/react";
 import Dexie, { type Table } from "dexie";
 import type { CapturedPhoto } from "@/hooks/use-camera";
+import { enqueueAnnotationSave } from "@/lib/annotations/save-queue";
 import type { CapturedPhotoQuality } from "@/lib/camera/quality";
 import { logger } from "@/lib/logger";
 
@@ -143,15 +144,17 @@ export const savePhotoAnnotations = async (
 	id: string,
 	annotations: ImageAnnotation[],
 ) => {
-	await database.transaction("rw", database.drafts, async () => {
-		const current = await database.drafts.get(id);
-		if (!current) throw new Error("Photo draft does not exist");
-		await database.drafts.put({
-			...current,
-			annotations,
-			updatedAt: Date.now(),
-		});
-	});
+	await enqueueAnnotationSave(id, () =>
+		database.transaction("rw", database.drafts, async () => {
+			const current = await database.drafts.get(id);
+			if (!current) throw new Error("Photo draft does not exist");
+			await database.drafts.put({
+				...current,
+				annotations,
+				updatedAt: Date.now(),
+			});
+		}),
+	);
 };
 
 export const deletePhotoDraft = (id: string) => database.drafts.delete(id);

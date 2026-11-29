@@ -10,7 +10,7 @@
     "dev": "vite dev --port 3000",
     "generate-routes": "vite build",
     "build": "vite build && node scripts/generate-seo-files.mjs",
-    "build:inspection": "node scripts/build-inspection.mjs && biome format --write src/components/inspection-part.ts",
+    "build:inspection": "node scripts/build-inspection.mjs && biome format --write src/components/molecules/inspection-part.ts",
     "preview": "vite preview",
     "format": "biome format --write",
     "lint": "biome lint",

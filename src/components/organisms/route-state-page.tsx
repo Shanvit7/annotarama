@@ -1,18 +1,15 @@
-import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
-import { LoaderCircle } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
-import { APP_FAVICON_URL, SUPPORT_EMAIL } from "@/lib/constants";
-import { logger } from "@/lib/logger";
+import type { ReactNode } from "react";
+import { APP_FAVICON_URL } from "@/lib/constants";
 
-type RouteStatePageProps = {
+export type RouteStatePageProps = {
 	code: string;
 	title: string;
 	description: ReactNode;
 	children: ReactNode;
 };
 
-const RouteStatePage = ({
+export const RouteStatePage = ({
 	code,
 	title,
 	description,
@@ -51,70 +48,3 @@ const RouteStatePage = ({
 		</section>
 	</main>
 );
-
-export const RoutePendingPage = () => (
-	<main className="grid min-h-svh place-items-center bg-surface">
-		<output className="flex items-center gap-3 text-sm font-medium text-secondary">
-			<LoaderCircle
-				aria-hidden="true"
-				className="size-5 animate-spin text-primary motion-reduce:animate-none"
-			/>
-			<span>Loading page…</span>
-		</output>
-	</main>
-);
-
-export const RouteNotFoundPage = () => (
-	<RouteStatePage
-		code="404"
-		title="Page not found."
-		description="We couldn’t find that page. Check the address or return to Annotarama."
-	>
-		<Link
-			to="/"
-			className="inline-flex min-h-11 items-center font-semibold text-primary underline decoration-accent underline-offset-4 transition-colors hover:text-primary-hover motion-reduce:transition-none"
-		>
-			Return to Annotarama
-		</Link>
-	</RouteStatePage>
-);
-
-export const RouteErrorPage = ({ error, reset }: ErrorComponentProps) => {
-	useEffect(() => {
-		logger.error("Route error", error);
-	}, [error]);
-
-	return (
-		<RouteStatePage
-			code="Error"
-			title="We couldn’t load this page."
-			description={
-				<>
-					Sorry about this. We’ve notified our team, and they’re looking into
-					it. If the problem continues, email us at{" "}
-					<a
-						href={`mailto:${SUPPORT_EMAIL}`}
-						className="font-semibold text-primary underline decoration-accent underline-offset-4 transition-colors hover:text-primary-hover motion-reduce:transition-none"
-					>
-						{SUPPORT_EMAIL}
-					</a>
-					, and we’ll look into it.
-				</>
-			}
-		>
-			<button
-				type="button"
-				className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full bg-primary px-6 font-semibold text-surface transition-colors duration-200 hover:bg-primary-hover motion-reduce:transition-none"
-				onClick={reset}
-			>
-				Try again
-			</button>
-			<Link
-				to="/"
-				className="inline-flex min-h-12 items-center justify-center rounded-full border border-border px-6 font-semibold text-secondary transition-colors duration-200 hover:bg-primary-light motion-reduce:transition-none"
-			>
-				Go to homepage
-			</Link>
-		</RouteStatePage>
-	);
-};

@@ -1,9 +1,7 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
-import {
-	RouteErrorPage,
-	RouteNotFoundPage,
-	RoutePendingPage,
-} from "@/components/organisms/route-state-page";
+import { RouteErrorPage } from "@/components/pages/error-page";
+import { RouteNotFoundPage } from "@/components/pages/not-found-page";
+import { RoutePendingPage } from "@/components/pages/pending-page";
 import { APP_BASE_PATH } from "@/lib/constants";
 import { logger } from "@/lib/logger";
 import { routeTree } from "@/routeTree.gen";

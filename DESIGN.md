@@ -139,7 +139,7 @@ The palette pairs a saturated indigo primary with deep navy support, vivid blue 
 - **Display** (700, 84px): use `text-heading-1` for large page headings where the layout supports it.
 - **Headline** (700, 60px): use `text-heading-2` for section-level emphasis where appropriate.
 - **Heading 3–6** (700, 48px / 40px / 32px / 26px): descending heading hierarchy.
-- **Text** (400, 12px / 16px / 18px / 20px / 26px): tiny, small, regular, medium, and large text roles.
+- **Text** (400, 12px / 16px / 18px / 20px / 26px): tiny (secondary metadata only), small, regular, medium, and large text roles. Use at least 14px for actionable guidance and quality feedback.
 
 ## Layout
 
@@ -153,7 +153,7 @@ Loopr's supplied root assigns 16px to small, medium, and large radii: there is n
 
 The Annotarama logo is `public/favicon.svg`: an icon-only open indigo loop with a diagonal pen nib on a transparent background, also used as the browser favicon. The header places this mark and wordmark in a single floating, translucent glass toolbar; no marketing navigation or extra copy. Borrow the Loopr palette and visual clarity, not its logo geometry or copy.
 
-The landing page uses a pale-indigo hero, primary-blue heading, one Get started action, and the original Annotarama wordmark. Its Anatomy illustration shows the capture-and-annotation workflow and holds on the completed state; reduced-motion users see that state immediately. Geometry is generated from the Anatomy kit with `pnpm build:inspection`; no geometry engine is shipped to the browser. Get started opens `/capture`, the implemented camera workflow. Capture uses a four-corner center framing guide; it is a visual composition aid, not autofocus control. In the captured-image editor, keyboard focus uses a subtle background tint and text-field border color instead of an outline ring. Landing-page style is not a mandate to force identical layout onto the task screens.
+The landing page uses a pale-indigo hero, primary-blue heading, one Get started action, and the original Annotarama wordmark. Its Anatomy illustration shows the capture-and-annotation workflow and holds on the completed state; reduced-motion users see that state immediately. Geometry is generated from the Anatomy kit with `pnpm build:inspection`; no geometry engine is shipped to the browser. Get started opens `/capture`, the implemented camera workflow. Capture uses a four-corner center framing guide; it is a visual composition aid, not autofocus control. Keyboard focus uses a visible, token-based outline ring; text fields also strengthen their border color. Landing-page style is not a mandate to force identical layout onto the task screens.
 
 ## Do's and Don'ts
 
