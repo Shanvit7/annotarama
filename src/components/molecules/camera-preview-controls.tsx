@@ -1,19 +1,26 @@
 import {
 	Camera,
+	CircleHelp,
 	LoaderCircle,
 	Square,
 	SwitchCamera,
 	Zap,
 	ZapOff,
 } from "lucide-react";
-import { CAMERA_STATUS, type CameraStatus } from "@/hooks/use-camera";
+import {
+	CAMERA_STATUS,
+	type CameraError,
+	type CameraStatus,
+} from "@/hooks/use-camera";
 
 type CameraPreviewControlsProps = {
 	status: CameraStatus;
+	error: CameraError | null;
 	isPhotoProcessing: boolean;
 	canSwitchCamera: boolean;
 	torchSupported: boolean;
-	torchEnabled: boolean;
+	torchEnabled: boolean | null;
+	torchRequested: boolean;
 	torchPending: boolean;
 	onStart: () => void;
 	onCapture: () => void;
@@ -42,19 +49,30 @@ export const CapturingOverlay = () => (
 
 type CameraStartPromptProps = Pick<
 	CameraPreviewControlsProps,
-	"status" | "onStart"
+	"status" | "error" | "onStart"
 >;
 
-const CameraStartPrompt = ({ status, onStart }: CameraStartPromptProps) => (
+const CameraStartPrompt = ({
+	status,
+	error,
+	onStart,
+}: CameraStartPromptProps) => (
 	<div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-secondary/15 p-4">
-		<p className="m-0 max-w-xs font-sans text-base leading-6 text-surface">
-			{status === CAMERA_STATUS.requesting
-				? "Allow camera access in your browser if asked."
-				: "Start the camera to see a live preview."}
+		<p
+			id="camera-start-message"
+			role={status === CAMERA_STATUS.error ? "alert" : undefined}
+			className="m-0 max-w-xs font-sans text-base leading-6 text-surface"
+		>
+			{status === CAMERA_STATUS.error && error
+				? error.message
+				: status === CAMERA_STATUS.requesting
+					? "Allow camera access in your browser if asked."
+					: "Start the camera to see a live preview."}
 		</p>
 		<button
 			type="button"
 			disabled={status === CAMERA_STATUS.requesting}
+			aria-describedby="camera-start-message"
 			onClick={onStart}
 			className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-surface px-6 font-sans font-semibold text-primary shadow-sm transition-colors hover:bg-primary-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-70"
 		>
@@ -73,81 +91,123 @@ type LiveCameraButtonsProps = Pick<
 	| "canSwitchCamera"
 	| "torchSupported"
 	| "torchEnabled"
+	| "torchRequested"
 	| "torchPending"
+	| "error"
 	| "onCapture"
 	| "onSwitchCamera"
 	| "onStop"
 	| "onTorch"
 >;
 
+const getTorchLabel = (
+	pending: boolean,
+	requested: boolean,
+	enabled: boolean | null,
+	nextEnabled: boolean,
+) => {
+	if (pending) return requested ? "Turning torch on…" : "Turning torch off…";
+	if (enabled === null)
+		return `Request torch ${nextEnabled ? "on" : "off"} (state unknown)`;
+	return enabled ? "Turn torch off" : "Turn torch on";
+};
+
+const getTorchIcon = (pending: boolean, enabled: boolean | null) => {
+	if (pending)
+		return <LoaderCircle aria-hidden="true" className="size-5 animate-spin" />;
+	if (enabled === null)
+		return <CircleHelp aria-hidden="true" className="size-5" />;
+	return enabled ? (
+		<Zap aria-hidden="true" className="size-5" />
+	) : (
+		<ZapOff aria-hidden="true" className="size-5" />
+	);
+};
+
 const LiveCameraButtons = ({
 	canSwitchCamera,
 	torchSupported,
 	torchEnabled,
+	torchRequested,
 	torchPending,
+	error,
 	onCapture,
 	onStop,
 	onSwitchCamera,
 	onTorch,
-}: LiveCameraButtonsProps) => (
-	<div className="absolute inset-x-0 bottom-3 z-10 flex justify-center px-3">
-		<div className="flex items-center gap-5 rounded-full bg-secondary/85 p-2 text-surface">
-			<button
-				type="button"
-				onClick={onStop}
-				aria-label="Stop camera"
-				className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-			>
-				<Square aria-hidden="true" className="size-5" />
-			</button>
-			<button
-				type="button"
-				onClick={onCapture}
-				aria-label="Capture photo"
-				className="grid size-16 cursor-pointer place-items-center rounded-full border-4 border-surface bg-surface/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-surface/40"
-			>
-				<span aria-hidden="true" className="size-12 rounded-full bg-surface" />
-			</button>
-			{canSwitchCamera && (
+}: LiveCameraButtonsProps) => {
+	const nextTorchEnabled = !(torchEnabled ?? torchRequested);
+	const controlMessage =
+		error?.message ??
+		(torchSupported && torchEnabled === null
+			? "Torch state unavailable. You can request on or off, or stop the camera."
+			: null);
+
+	return (
+		<div className="absolute inset-x-0 bottom-3 z-10 flex flex-col items-center gap-2 px-3">
+			{controlMessage && (
+				<output
+					id="camera-control-message"
+					className="m-0 max-w-sm rounded-xl bg-secondary/85 px-3 py-2 text-sm leading-5 text-surface"
+				>
+					{controlMessage}
+				</output>
+			)}
+			<div className="flex items-center gap-5 rounded-full bg-secondary/85 p-2 text-surface">
 				<button
 					type="button"
-					onClick={onSwitchCamera}
-					aria-label="Switch camera"
+					onClick={onStop}
+					aria-label="Stop camera"
 					className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 				>
-					<SwitchCamera aria-hidden="true" className="size-5" />
+					<Square aria-hidden="true" className="size-5" />
 				</button>
-			)}
-			{torchSupported && (
 				<button
 					type="button"
-					onClick={onTorch}
-					disabled={torchPending}
-					aria-busy={torchPending}
-					aria-pressed={torchEnabled}
-					aria-label={
-						torchPending
-							? torchEnabled
-								? "Turning torch off…"
-								: "Turning torch on…"
-							: torchEnabled
-								? "Turn torch off"
-								: "Turn torch on"
-					}
-					className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait"
+					onClick={onCapture}
+					aria-label="Capture photo"
+					className="grid size-16 cursor-pointer place-items-center rounded-full border-4 border-surface bg-surface/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-surface/40"
 				>
-					{torchPending ? (
-						<LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
-					) : torchEnabled ? (
-						<Zap aria-hidden="true" className="size-5" />
-					) : (
-						<ZapOff aria-hidden="true" className="size-5" />
-					)}
+					<span
+						aria-hidden="true"
+						className="size-12 rounded-full bg-surface"
+					/>
 				</button>
-			)}
+				{canSwitchCamera && (
+					<button
+						type="button"
+						onClick={onSwitchCamera}
+						aria-label="Switch camera"
+						className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+					>
+						<SwitchCamera aria-hidden="true" className="size-5" />
+					</button>
+				)}
+				{torchSupported && (
+					<button
+						type="button"
+						onClick={onTorch}
+						disabled={torchPending}
+						aria-busy={torchPending}
+						aria-pressed={torchEnabled ?? "mixed"}
+						aria-describedby={
+							controlMessage ? "camera-control-message" : undefined
+						}
+						aria-label={getTorchLabel(
+							torchPending,
+							torchRequested,
+							torchEnabled,
+							nextTorchEnabled,
+						)}
+						className="grid size-12 cursor-pointer place-items-center rounded-full hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait"
+					>
+						{getTorchIcon(torchPending, torchEnabled)}
+					</button>
+				)}
+			</div>
 		</div>
-	</div>
-);
+	);
+};
 
 const PhotoReviewButtons = ({
 	isPhotoProcessing,
@@ -181,6 +241,7 @@ const PhotoReviewButtons = ({
 
 export const CameraPreviewControls = ({
 	status,
+	error,
 	isPhotoProcessing,
 	isReviewingPhoto,
 	onRetake,
@@ -188,6 +249,7 @@ export const CameraPreviewControls = ({
 	canSwitchCamera,
 	torchSupported,
 	torchEnabled,
+	torchRequested,
 	torchPending,
 	onStart,
 	onCapture,
@@ -206,7 +268,9 @@ export const CameraPreviewControls = ({
 	}
 	if (status === CAMERA_STATUS.capturing) return <CapturingOverlay />;
 	if (status !== CAMERA_STATUS.live) {
-		return <CameraStartPrompt status={status} onStart={onStart} />;
+		return (
+			<CameraStartPrompt status={status} error={error} onStart={onStart} />
+		);
 	}
 	return (
 		<LiveCameraButtons
@@ -214,7 +278,9 @@ export const CameraPreviewControls = ({
 				canSwitchCamera,
 				torchSupported,
 				torchEnabled,
+				torchRequested,
 				torchPending,
+				error,
 				onCapture,
 				onStop,
 				onSwitchCamera,

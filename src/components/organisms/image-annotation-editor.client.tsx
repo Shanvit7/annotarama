@@ -57,16 +57,10 @@ const ImageAnnotationEditor = ({
 					aria-label="Photo canvas"
 					className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] bg-surface-muted"
 				>
-					<div className="flex min-h-11 items-center justify-end border-b border-border/60 bg-surface px-3 py-2 sm:px-4">
+					<div className="relative z-10 flex min-h-11 items-center justify-end border-b border-border/60 bg-surface px-3 py-2 sm:px-4">
 						<p className="m-0 min-w-0 flex-1 whitespace-normal text-left text-sm leading-5 text-neutral-dark lg:text-right">
 							<span className="inline lg:hidden">
-								<span className="font-medium text-primary">Pinch</span> out/in
-								to zoom · <span className="font-medium text-primary">Draw</span>
-								: drag empty space ·{" "}
-								<span className="font-medium text-primary">Move</span>: drag an
-								existing box ·{" "}
-								<span className="font-medium text-primary">Resize</span>: tap a
-								box, then drag a handle
+								Drag to draw · Tap a box to edit
 							</span>
 							<span className="hidden lg:inline">
 								<span className="font-medium text-primary">Click</span> a box to
@@ -77,6 +71,15 @@ const ImageAnnotationEditor = ({
 								around a zoomed photo
 							</span>
 						</p>
+						<details className="relative z-20 shrink-0 lg:hidden [&_summary::-webkit-details-marker]:hidden">
+							<summary className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-md font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+								Help
+							</summary>
+							<p className="absolute right-0 top-full m-0 w-64 rounded-lg border border-border bg-surface p-3 text-left text-sm leading-5 text-neutral-dark shadow-md">
+								Pinch to zoom. Drag empty space to draw. Tap a box to select it,
+								then drag a handle to resize. Drag a box to move it.
+							</p>
+						</details>
 					</div>
 					<div className="min-h-0 min-w-0 p-3 sm:p-6 [@media(max-height:34rem)_and_(min-width:40rem)]:p-3">
 						<div

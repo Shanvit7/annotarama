@@ -140,13 +140,19 @@ test("annotation stays aligned through layout resize, button zoom, and pinch zoo
 
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.getByRole("button", { name: "Zoom in" }).click();
-	await expect(
-		page.getByRole("button", { name: "Fit photo to view" }),
-	).toHaveText("125%");
+	await expect(page.getByText("125%", { exact: true })).toBeVisible();
 	await expectAligned(photo, annotation, initial);
 
 	await page.getByRole("button", { name: "Fit photo to view" }).click();
 	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(page.getByRole("button", { name: "Zoom out" })).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Fit photo to view" }),
+	).toHaveText("Fit");
+	await page.getByRole("button", { name: "Zoom in" }).click();
+	await expect(page.getByText("125%", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Fit photo to view" }).click();
+	await expect(page.getByText("100%", { exact: true })).toBeVisible();
 	const readWidth = () => photo.evaluate((image) => image.clientWidth);
 	await expect.poll(readWidth).toBeLessThan(400);
 	const fittedWidth = await readWidth();
@@ -210,6 +216,25 @@ test("unlabeled annotation does not trigger a leave-page warning", async ({
 		page.getByText("Changes saved for this session.", { exact: true }),
 	).toBeVisible();
 	expect(dialogs).toEqual([]);
+});
+
+test("mobile gesture help expands without taking canvas space by default", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 568 });
+	await captureAndOpenEditor(page);
+	await expect(
+		page.getByText("Drag to draw · Tap a box to edit", { exact: true }),
+	).toBeVisible();
+	const canvas = page.getByRole("region", { name: "Photo canvas" });
+	const initialHeight = await canvas.evaluate(
+		(element) => element.clientHeight,
+	);
+	await page.getByText("Help", { exact: true }).click();
+	await expect(
+		page.getByText(/Pinch to zoom\. Drag empty space to draw\./),
+	).toBeVisible();
+	await expect(canvas).toHaveJSProperty("clientHeight", initialHeight);
 });
 
 test("mobile inspector sizes to its panels instead of reserving dead space", async ({

@@ -18,5 +18,6 @@ export const applyTorchConstraints = async (
 		{ torch: enabled },
 	];
 	await track.applyConstraints(constraints);
-	return track.getSettings().torch ?? enabled;
+	// A resolved constraint is not confirmation that the hardware changed.
+	return track.getSettings().torch;
 };

@@ -53,7 +53,7 @@ If the browser blocks canvas reading or encoding, the user sees an error message
 
 - JPEG encoding runs in a web worker when `OffscreenCanvas` is available. If it is not, or the worker fails, encoding runs on the main thread.
 - Capture is refused until the preview has a real frame size ("Wait for the camera preview").
-- If the camera is stopped by the system (the track ends, e.g. app in background or a call), we release the stream and show "The camera was interrupted. Start it again to continue."
-- Errors are mapped to plain messages: permission denied, no camera, camera busy, unsupported settings, unsupported browser.
-- Camera switching cycles through the video inputs and shows only if more than one exists. The torch button shows only if the camera reports torch support.
+- If the camera is stopped by the system (the track ends, e.g. app in background or a call), we release the stream, ignore any in-flight capture result, and show "The camera was interrupted. Start it again to continue."
+- Errors are mapped to plain messages: permission denied, no camera, camera busy, unsupported settings, unsupported browser. Startup errors stay visible next to retry instead of vanishing with a toast.
+- Camera switching cycles through the video inputs and shows only if more than one exists. The torch button shows only if the camera reports torch support. It shows pending immediately, confirms on/off only from `getSettings().torch`, and reports unknown when the browser omits that setting; a resolved constraint alone is not proof the light changed.
 - Saved width and height are the pixel size of the decoded photo, not the size we asked for.

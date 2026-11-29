@@ -51,9 +51,9 @@ Deploy: enable **Settings → Pages → GitHub Actions**. Each push to `main` bu
 ### Camera, torch, and quality
 
 - Favors native still-photo capture to meet the highest-practical-resolution objective: requests the reported maximum width/height pair once, then lets the camera choose its default still mode if that pair is rejected. It falls back to a live-preview frame if native still capture is unsupported or fails. Native still capture can use a different aspect ratio or field of view than the preview; matching the preview exactly would limit capture to the negotiated video-stream resolution. Details: [`docs/notes/image-capture.md`](docs/notes/image-capture.md), [`docs/decisions/capture-encoding.md`](docs/decisions/capture-encoding.md), and [`docs/research/`](docs/research).
-- Torch controls appear only when the active camera reports support. A pending indicator acknowledges taps immediately; on/off reflects the state confirmed by the camera. Live analysis pauses during the hardware change.
+- Torch controls appear only when the active camera reports support. A pending indicator acknowledges taps immediately; on/off reflects the state reported by the camera. If the browser omits that setting, the control stays explicitly unknown instead of claiming success. Live analysis pauses during the hardware change.
 - Live quality is advisory: sharpness uses a center crop up to 512 × 512 video-stream pixels; lighting and motion use the whole frame resized to a 320 px longest side. Supported browsers analyze one frame at a time in a worker, with adaptive sampling and a bounded fallback when analysis stalls. Slow mobile frames do not restart quality warmup. Video-frame callbacks count as fresh frames even if the media clock is stationary; the timer fallback rejects duplicate media times. The same heuristic sharpness thresholds are used for saved photos, but differing stream/still resolutions can produce different scores. See [`docs/notes/quality-assessment.md`](docs/notes/quality-assessment.md) and [`docs/decisions/live-camera-quality.md`](docs/decisions/live-camera-quality.md).
-- If the camera is interrupted, the app releases the stream and asks the user to restart it.
+- If the camera is interrupted, the app releases the stream, discards any in-flight capture result, and asks the user to restart it.
 
 ### Annotations and storage
 

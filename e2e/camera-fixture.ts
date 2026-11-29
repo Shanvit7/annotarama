@@ -12,9 +12,14 @@ type SyntheticCameraFixtureState = {
 	nativePhotoSettings: { imageWidth: number; imageHeight: number } | null;
 	torch: boolean;
 	holdTorch: boolean;
+	omitTorchSetting: boolean;
+	leaveTorchUnchanged: boolean;
 	rejectTorch: boolean;
 	lastTorchConstraints: MediaTrackConstraints | null;
 	releaseTorch?: () => void;
+	holdNativePhoto: boolean;
+	nativeCaptureStarted: boolean;
+	releaseNativePhoto?: () => void;
 };
 
 declare global {
@@ -30,6 +35,8 @@ export const installSyntheticCamera = async (
 	rejectMaxStill = false,
 	denyFirstRequest = false,
 	softScene = false,
+	omitTorchSetting = false,
+	leaveTorchUnchanged = false,
 ) => {
 	await page.addInitScript(
 		async ({
@@ -38,6 +45,8 @@ export const installSyntheticCamera = async (
 			rejectMax,
 			denyFirstRequest,
 			softScene,
+			omitTorchSetting,
+			leaveTorchUnchanged,
 		}) => {
 			// Real sensors see texture. Flat rectangles read as a soft image at
 			// native resolution, which would skew sharpness verdicts either way.
@@ -95,6 +104,10 @@ export const installSyntheticCamera = async (
 				nativePhotoSettings: null,
 				torch: false,
 				holdTorch: false,
+				omitTorchSetting,
+				leaveTorchUnchanged,
+				holdNativePhoto: false,
+				nativeCaptureStarted: false,
 				rejectTorch: false,
 				lastTorchConstraints: null,
 			};
@@ -109,6 +122,12 @@ export const installSyntheticCamera = async (
 						imageWidth: number;
 						imageHeight: number;
 					}) => {
+						if (state.holdNativePhoto) {
+							state.nativeCaptureStarted = true;
+							await new Promise<void>((resolve) => {
+								state.releaseNativePhoto = resolve;
+							});
+						}
 						if (
 							rejectMax &&
 							settings?.imageWidth === 4032 &&
@@ -173,7 +192,9 @@ export const installSyntheticCamera = async (
 				track.getSettings = () => ({
 					...getSettings(),
 					deviceId: state.activeCamera,
-					...(torchEnabled ? { torch: state.torch } : {}),
+					...(torchEnabled && !state.omitTorchSetting
+						? { torch: state.torch }
+						: {}),
 				});
 				track.getConstraints = () => ({
 					width: { ideal: 640 },
@@ -199,7 +220,7 @@ export const installSyntheticCamera = async (
 						await new Promise((resolve) => setTimeout(resolve, 400));
 					}
 					if (state.rejectTorch) throw new Error("Torch unavailable");
-					state.torch = torch;
+					if (!state.leaveTorchUnchanged) state.torch = torch;
 				};
 				return stream;
 			};
@@ -222,6 +243,8 @@ export const installSyntheticCamera = async (
 			rejectMax: rejectMaxStill,
 			denyFirstRequest,
 			softScene,
+			omitTorchSetting,
+			leaveTorchUnchanged,
 		},
 	);
 };
