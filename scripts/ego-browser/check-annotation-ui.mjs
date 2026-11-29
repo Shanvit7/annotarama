@@ -108,7 +108,7 @@ const visibleGestureGuidance = () =>
 	});
 assert.equal(
 	await visibleGestureGuidance(),
-	"Click a box to move or resize · Drag empty space to draw",
+	"Click a box to move or resize · Drag empty space to draw · Scroll to move around a zoomed photo",
 );
 const photoDetailsButton = 'button:has-text("Photo details")';
 const photoDetailsExpanded = () =>
