@@ -1,43 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-	getMaxPhotoResolution,
-	mapCameraError,
-	photoResolutionCandidates,
-} from "@/hooks/use-camera.ts";
-
-test("falls back through smaller still-photo shapes when the maximum is rejected", () => {
-	assert.deepEqual(
-		photoResolutionCandidates({
-			imageWidth: { max: 4032 },
-			imageHeight: { max: 3024 },
-		}),
-		[
-			{ width: 4032, height: 3024 },
-			{ width: 4032, height: 2268 },
-			{ width: 2016, height: 1512 },
-		],
-	);
-	// Height never exceeds the reported maximum, and duplicates collapse.
-	assert.deepEqual(
-		photoResolutionCandidates({
-			imageWidth: { max: 4000 },
-			imageHeight: { max: 1000 },
-		}),
-		[
-			{ width: 4000, height: 1000 },
-			{ width: 2000, height: 500 },
-		],
-	);
-	assert.deepEqual(photoResolutionCandidates(undefined), []);
-	assert.deepEqual(
-		photoResolutionCandidates({
-			imageWidth: { max: 0 },
-			imageHeight: { max: 0 },
-		}),
-		[],
-	);
-});
+import { getMaxPhotoResolution, mapCameraError } from "@/hooks/use-camera.ts";
 
 test("maps denied camera permission to a recoverable error", () => {
 	const error = Object.assign(new Error("denied"), { name: "NotAllowedError" });

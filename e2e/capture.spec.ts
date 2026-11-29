@@ -111,7 +111,7 @@ test("Safari capture avoids its native still-photo blob", async ({ page }) => {
 		.toBeNull();
 });
 
-test("rejected maximum still settings fall back to the next supported size", async ({
+test("rejected maximum still settings fall back to the camera default, not a cropped ratio", async ({
 	page,
 }) => {
 	await installSyntheticCamera(page, true, false, true);
@@ -125,7 +125,7 @@ test("rejected maximum still settings fall back to the next supported size", asy
 		.poll(() =>
 			page.evaluate(() => window.cameraFixtureState?.nativePhotoSettings),
 		)
-		.toEqual({ imageWidth: 4032, imageHeight: 2268 });
+		.toBeNull();
 });
 
 test("native camera JPEG is stored without a full-resolution re-encode", async ({

@@ -20,7 +20,8 @@ After review, the user goes to `/annotate` and draws rectangles on the photo. Ea
 - Annotation changes are saved about 250 ms after the last edit. The page shows "Saving changes…" / "Changes saved for this session." / an error.
 - Each tab has its own ID in `sessionStorage`. Reload and back/forward in the same tab restore the draft. A new tab starts fresh.
 - On page hide, the tab's ID is queued for deletion in `localStorage`. The next time the app loads, queued drafts are removed after a 5 second grace period, as long as they aren't the current tab's. Drafts not updated for 30 days are also removed.
-- "Retake photo" deletes the draft. "Back to capture" deletes it too, and asks first if any box has label text.
+- "Retake photo" deletes the draft. "Back to capture" deletes it too, and asks first if any box has non-empty label text.
+- Closing the tab or navigating away from `/annotate` shows the browser's native leave-page confirmation when any box has non-empty label text—the same condition as Back to capture. Empty or whitespace-only labels do not trigger it. Browser controls the prompt wording.
 
 ## Not done
 

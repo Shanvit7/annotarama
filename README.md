@@ -41,6 +41,12 @@ Deploy: enable **Settings → Pages → GitHub Actions**. Each push to `main` bu
 - TypeScript, Biome, Playwright
 - `@annotorious/react` (rectangle editing), Dexie/IndexedDB (storage)
 
+### Quality gates and testing
+
+- Husky runs Biome on staged files before commit. Pull requests to `main` run unit tests, Chromium Playwright end-to-end tests, Biome checks, TypeScript, Knip, and a production build; failures fail the CI workflow.
+- Node's built-in test runner covers focused logic in `scripts/tests/`; Playwright flows in `e2e/` exercise capture, annotation, and draft restore.
+- CodeQL analyzes JavaScript/TypeScript on pull requests and weekly; it can also be run manually. React Doctor reports PR diagnostics and a health score, but remains advisory. GitHub Pages deploys from `main` after a successful build.
+
 ### Camera, torch, and quality
 
 - Requests the camera’s highest reported still-photo resolution with `takePhoto()` to meet the high-resolution capture objective. If that fails, retries default still capture, then falls back to a live-preview frame. Still capture can take longer; details: [`docs/decisions/capture-encoding.md`](docs/decisions/capture-encoding.md) and [`docs/research/`](docs/research).
@@ -54,7 +60,10 @@ Deploy: enable **Settings → Pages → GitHub Actions**. Each push to `main` bu
 
 ### UI
 
-- Live preview fills the frame on mobile. Captured photos use contain on every screen size so review and annotation show the full saved image without cropping.
+- **Home (`/`)** gives the job one clear promise—“Mark what needs attention.”—and one direct path into capture.
+- **Capture (`/capture`)** puts the live view first, with real-time quality cues and supported camera controls. Review the actual photo, resolution, and quality; retake or move straight to annotation.
+- **Annotate (`/annotate`)** keeps the photo central: draw, adjust, and label numbered boxes, with the annotation list and photo details beside it or below. Edits save automatically and return after refresh.
+- **Responsive by design:** the camera fills the mobile view; captured photos remain whole and uncropped while the editing layout reshapes around them.
 
 ## Known limitations
 
