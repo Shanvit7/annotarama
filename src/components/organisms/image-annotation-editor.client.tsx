@@ -40,7 +40,7 @@ const ImageAnnotationEditor = ({
 	const { photoScrollerRef, photoWidth, zoom, setZoom, isPinching } =
 		usePhotoZoom(imageWidth, imageHeight);
 	const workspaceClassName = [
-		"grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto] overflow-hidden",
+		"grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto] overflow-hidden [contain:paint]",
 		"lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[minmax(0,1fr)]",
 		"[@media(max-height:34rem)_and_(min-width:40rem)]:grid-cols-[minmax(0,1fr)_17rem] [@media(max-height:34rem)_and_(min-width:40rem)]:grid-rows-[minmax(0,1fr)]",
 	].join(" ");

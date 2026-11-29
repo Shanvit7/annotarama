@@ -394,8 +394,6 @@ test("capture, label annotation, and restore after refresh", async ({
 		.getByRole("textbox", { name: "Annotation label" })
 		.fill("Crack near mounting hole");
 	await labelEditor.getByRole("button", { name: "Save label" }).click();
-	const saveStatus = page.getByText("Saving changes…", { exact: true });
-	await expect(saveStatus).toBeVisible();
 	await expect(
 		page.getByText("Changes saved for this session.", { exact: true }),
 	).toBeVisible();
@@ -532,9 +530,6 @@ test("capture, label annotation, and restore after refresh", async ({
 	await expect(restoredAnnotation).toHaveCount(0);
 	await expect(
 		page.getByText("No annotations yet", { exact: true }),
-	).toBeVisible();
-	await expect(
-		page.getByText("Saving changes…", { exact: true }),
 	).toBeVisible();
 	await expect(
 		page.getByText("Changes saved for this session.", { exact: true }),

@@ -108,7 +108,7 @@ export const AnnotatePage = () => {
 	) : null;
 
 	return (
-		<div className="flex h-dvh min-h-0 flex-col bg-surface">
+		<div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-surface">
 			<header className="flex h-14 shrink-0 items-center border-b border-border/60 px-4">
 				<ArrowButton
 					text="Back to capture"
