@@ -349,7 +349,7 @@ test("lighting direction, worst severity, overall ordering and guidance priority
 
 test("EMA and three consecutive candidates; unknown motion resets immediately", () => {
 	const filter = createQualityFilter();
-	// A good first reading shows immediately; alarms still need three agreeing samples.
+	// First reading shows immediately; subsequent changes need three agreeing samples.
 	const first = filter(balanced, null);
 	assert.equal(first.focus, "good");
 	assert.equal(first.stability, "unknown");
@@ -365,6 +365,23 @@ test("EMA and three consecutive candidates; unknown motion resets immediately", 
 		result = filter({ ...balanced, laplacianVariance: 0 }, 0);
 	assert.equal(result.focus, "poor");
 	assert.equal(createQualityFilter()(balanced, null).focus, "good");
+});
+
+test("initial warning/poor oscillation never strands valid samples in loading", () => {
+	const filter = createQualityFilter(NATIVE_FOCUS_THRESHOLDS);
+	assert.equal(
+		filter({ ...balanced, laplacianVariance: 249 }, null).focus,
+		"poor",
+	);
+	for (let i = 0; i < 40; i++) {
+		const result = filter(
+			{ ...balanced, laplacianVariance: i % 2 ? 0 : 600 },
+			0,
+		);
+		assert.notEqual(result.focus, "unknown");
+		assert.notEqual(result.lighting, "unknown");
+		assert.notEqual(result.stability, "unknown");
+	}
 });
 
 const fixture = (t, nativeFrames = true) => {
@@ -528,6 +545,18 @@ test("live-frame callbacks settle quality when Android media time stays constant
 	assert.equal(f.latest().stability, "good");
 });
 
+test("slow mobile frames settle instead of resetting into loading", (t) => {
+	const f = fixture(t);
+	for (let i = 0; i < 5; i++) {
+		f.frame(650);
+		f.poll(0);
+	}
+	assert.equal(f.latest().focus, "poor");
+	assert.equal(f.latest().lighting, "good");
+	assert.equal(f.latest().stability, "good");
+	assert.equal(f.latest().unavailable, false);
+});
+
 test("source resets keep native-pixel focus thresholds", (t) => {
 	const f = fixture(t);
 	const pixels = new Uint8ClampedArray(4 * 4 * 4);
@@ -564,7 +593,7 @@ test("stream, dimensions, orientation and long gaps reset temporal history", (t)
 	f.window.dispatchEvent(new Event("orientationchange"));
 	assert.equal(f.latest().overall, "unknown");
 	for (let i = 0; i < 4; i++) f.frame();
-	f.frame(600);
+	f.frame(1_600);
 	assert.equal(f.latest().stability, "unknown");
 });
 
@@ -580,7 +609,7 @@ test("hidden document suspends, resume warms up, stalled preview loses stale qua
 	f.document.dispatchEvent(new Event("visibilitychange"));
 	f.frame();
 	assert.equal(f.latest().stability, "unknown");
-	f.poll(600);
+	f.poll(2_200);
 	assert.equal(f.latest().unavailable, true);
 	f.frame();
 	assert.equal(f.latest().unavailable, false);
@@ -640,7 +669,7 @@ test("timer fallback never recovers from a frozen frame until media time advance
 	const f = fixture(t, false);
 	for (let i = 0; i < 4; i++) f.frame();
 	const draws = f.draws();
-	f.poll(600);
+	f.poll(2_200);
 	assert.equal(f.latest().unavailable, true);
 	f.poll(600);
 	assert.equal(f.latest().unavailable, true);

@@ -11,6 +11,10 @@ type SyntheticCameraFixtureState = {
 	nativeBlob: Blob | null;
 	nativePhotoSettings: { imageWidth: number; imageHeight: number } | null;
 	torch: boolean;
+	holdTorch: boolean;
+	rejectTorch: boolean;
+	lastTorchConstraints: MediaTrackConstraints | null;
+	releaseTorch?: () => void;
 };
 
 declare global {
@@ -90,6 +94,9 @@ export const installSyntheticCamera = async (
 				nativeBlob,
 				nativePhotoSettings: null,
 				torch: false,
+				holdTorch: false,
+				rejectTorch: false,
+				lastTorchConstraints: null,
 			};
 			window.cameraFixtureState = state;
 			if (nativeBlob) {
@@ -168,18 +175,30 @@ export const installSyntheticCamera = async (
 					deviceId: state.activeCamera,
 					...(torchEnabled ? { torch: state.torch } : {}),
 				});
+				track.getConstraints = () => ({
+					width: { ideal: 640 },
+					height: { ideal: 480 },
+				});
 				track.applyConstraints = async (
 					nextConstraints: MediaTrackConstraints & {
 						advanced?: Array<MediaTrackConstraintSet & { torch?: boolean }>;
 					} = {},
 				) => {
+					state.lastTorchConstraints = nextConstraints;
 					if (nextConstraints.width || nextConstraints.height) {
 						state.previewConstraintRequests++;
 					}
 					const torch = nextConstraints.advanced?.[0]?.torch;
 					if (typeof torch !== "boolean") return;
 					// Torch round-trips reconfigure the camera on real devices.
-					await new Promise((resolve) => setTimeout(resolve, 400));
+					if (state.holdTorch) {
+						await new Promise<void>((resolve) => {
+							state.releaseTorch = resolve;
+						});
+					} else {
+						await new Promise((resolve) => setTimeout(resolve, 400));
+					}
+					if (state.rejectTorch) throw new Error("Torch unavailable");
 					state.torch = torch;
 				};
 				return stream;

@@ -35,6 +35,90 @@ test("front and rear quality settle when Android media time is stationary", asyn
 	});
 });
 
+test("mobile scan avoids UI-thread pixel readback under CPU throttling", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await installSyntheticCamera(page);
+	await page.addInitScript(() => {
+		CanvasRenderingContext2D.prototype.getImageData = () => {
+			throw new Error("Live scan must read pixels in its worker");
+		};
+	});
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+	const workers: string[] = [];
+	page.on("worker", (worker) => workers.push(worker.url()));
+	await page.goto("/capture");
+	await page.getByRole("button", { name: "Start camera" }).click();
+	await expect(
+		page.getByText("Looks good — take the photo now."),
+	).toBeVisible();
+	expect(workers.some((url) => url.includes("photo-quality.worker"))).toBe(
+		true,
+	);
+	await page.getByRole("button", { name: "Stop camera" }).click();
+	await expect(
+		page.getByRole("button", { name: "Start camera" }),
+	).toBeVisible();
+	await cdp.detach();
+});
+
+test("stalled frame transfer falls back instead of keeping quality in loading", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await installSyntheticCamera(page);
+	await page.addInitScript(() => {
+		window.createImageBitmap = () => {
+			document.documentElement.dataset.frameTransferStarted = "true";
+			return new Promise(() => {});
+		};
+	});
+	await page.goto("/capture");
+	await page.getByRole("button", { name: "Start camera" }).click();
+	await expect(page.locator("html")).toHaveAttribute(
+		"data-frame-transfer-started",
+		"true",
+	);
+	await page.evaluate(() =>
+		window.dispatchEvent(new Event("orientationchange")),
+	);
+	await expect(
+		page.getByText("Looks good — take the photo now."),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Capture photo" }),
+	).toBeEnabled();
+});
+
+test("stalled frame callbacks do not strand mobile scan or capture", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await installSyntheticCamera(page);
+	await page.addInitScript(() => {
+		HTMLVideoElement.prototype.requestVideoFrameCallback = () => 1;
+		HTMLVideoElement.prototype.cancelVideoFrameCallback = () => {};
+		Object.defineProperty(navigator, "vendor", {
+			configurable: true,
+			value: "Apple Computer, Inc.",
+		});
+	});
+	await page.goto("/capture");
+	await page.getByRole("button", { name: "Start camera" }).click();
+	await expect(
+		page.getByText("Looks good — take the photo now."),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Capture photo" }).click();
+	await expect(
+		page.getByRole("heading", { name: /Photo quality/ }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Continue to annotate" }),
+	).toBeEnabled();
+});
+
 test("live quality stops promising a good shot when the preview is soft", async ({
 	page,
 }) => {
@@ -580,7 +664,7 @@ test("touch draws and moves an annotation on the photo", async ({ page }) => {
 	await cdp.detach();
 });
 
-test("torch reflects its state before the camera round-trip finishes", async ({
+test("torch acknowledges immediately but reports only confirmed hardware state", async ({
 	page,
 }) => {
 	await installSyntheticCamera(page, false, true);
@@ -590,14 +674,58 @@ test("torch reflects its state before the camera round-trip finishes", async ({
 	).toBeVisible();
 	await page.getByRole("button", { name: "Start camera" }).click();
 
-	const torchOn = page.getByRole("button", { name: "Turn torch on" });
-	await expect(torchOn).toBeVisible();
-	await torchOn.click();
+	await page.evaluate(() => {
+		if (window.cameraFixtureState) window.cameraFixtureState.holdTorch = true;
+	});
+	await page
+		.getByRole("button", { name: "Turn torch on", exact: true })
+		.click();
+	const pending = page.getByRole("button", { name: "Turning torch on…" });
+	await expect(pending).toHaveAttribute("aria-pressed", "false");
+	await expect(pending).toHaveAttribute("aria-busy", "true");
+	await expect(pending).toBeDisabled();
+	expect(await page.evaluate(() => window.cameraFixtureState?.torch)).toBe(
+		false,
+	);
+	await page.evaluate(() => window.cameraFixtureState?.releaseTorch?.());
 
-	const torchOff = page.getByRole("button", { name: "Turn torch off" });
+	const torchOff = page.getByRole("button", {
+		name: "Turn torch off",
+		exact: true,
+	});
 	await expect(torchOff).toHaveAttribute("aria-pressed", "true");
 	await expect(torchOff).toBeEnabled();
-	await expect
-		.poll(() => page.evaluate(() => window.cameraFixtureState?.torch))
-		.toBe(true);
+	expect(await page.evaluate(() => window.cameraFixtureState?.torch)).toBe(
+		true,
+	);
+	await torchOff.click();
+	const turningOff = page.getByRole("button", { name: "Turning torch off…" });
+	await expect(turningOff).toHaveAttribute("aria-pressed", "true");
+	expect(
+		await page.evaluate(() => window.cameraFixtureState?.lastTorchConstraints),
+	).toMatchObject({
+		width: { ideal: 640 },
+		height: { ideal: 480 },
+		advanced: [{ torch: false }],
+	});
+	await page.evaluate(() => window.cameraFixtureState?.releaseTorch?.());
+	await expect(
+		page.getByRole("button", { name: "Turn torch on", exact: true }),
+	).toHaveAttribute("aria-pressed", "false");
+
+	await page.evaluate(() => {
+		if (window.cameraFixtureState) {
+			window.cameraFixtureState.holdTorch = false;
+			window.cameraFixtureState.rejectTorch = true;
+		}
+	});
+	await page
+		.getByRole("button", { name: "Turn torch on", exact: true })
+		.click();
+	await expect(
+		page.getByRole("button", { name: "Turn torch on", exact: true }),
+	).toHaveAttribute("aria-pressed", "false");
+	await expect(page.getByRole("alert").first()).toHaveText(
+		/Torch could not be changed/,
+	);
 });

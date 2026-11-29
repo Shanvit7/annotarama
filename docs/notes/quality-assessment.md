@@ -39,11 +39,12 @@ Lighting severity checks the Poor conditions first. The dark/bright direction is
 
 ## Live preview behavior
 
-- The sampler reads the existing video stream at most every 200 ms; it does not own or stop the camera.
+- The sampler observes the existing video stream at most every 200 ms; it does not own or stop the camera. Supported browsers transfer one frame at a time to the existing photo-quality worker, keeping pixel readback and analysis off the UI thread. Sampling backs off to as little as once per second on slow devices; frames never queue.
 - `requestVideoFrameCallback` signals a fresh frame even when `video.currentTime` does not advance. Timer fallback still rejects duplicate media times; if it cannot verify a new frame, the reading becomes unavailable rather than staying indefinitely stale.
 - Lighting and motion use the whole frame resized to a longest side of 320 px. Focus uses the centered crop at video-stream pixel resolution.
-- Motion is compared only when frames are 100–400 ms apart. Missing or stale frames, stream changes, hidden-page transitions, and readback failures reset readings or mark them unavailable.
-- Measurements are smoothed with an exponential moving average (new-sample weight 0.35). First Good readings can appear immediately; Warning and Poor readings need three consecutive matching samples to avoid flicker. Unknown readings clear immediately.
+- Motion is compared only when frames are at most 1,500 ms apart; longer gaps clear motion history without restarting focus/lighting warmup. A slow mobile frame no longer repeatedly resets every check into loading. A preview that produces no fresh samples for two seconds becomes unavailable. Stream changes, hidden-page transitions, and readback failures reset readings or mark them unavailable.
+- Worker failure or a two-second stalled frame job falls back to throttled main-thread sampling. Late results are discarded after camera changes or cleanup. Analysis pauses while torch constraints apply, leaving controls responsive and restarting measurements after the light changes.
+- Measurements are smoothed with an exponential moving average (new-sample weight 0.35). The first valid reading appears immediately at every severity, so alternating Warning/Poor samples cannot leave the scan loading forever. Subsequent changes need three consecutive matching samples to avoid flicker. Unknown readings clear immediately.
 - Overall live status is the worst of focus, lighting, and stability. The UI gives one prioritized suggestion; none of these states disables the shutter.
 
 ## Saved-photo behavior

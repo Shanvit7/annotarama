@@ -394,13 +394,17 @@ export const createQualityFilter = (
 				(key !== "lighting" ||
 					next.lightingDirection === candidate.lightingDirection);
 			runs[key] = same ? runs[key] + 1 : 1;
-			// A confident "good" reading needs no confirmation, so the indicator
-			// stops showing a placeholder on the first usable frame. Anything else
-			// still needs three agreeing samples to avoid flickering alarms.
-			const firstGood = !settled[key] && next[key] === QUALITY_STATUS.good;
-			if (next[key] === QUALITY_STATUS.unknown || runs[key] >= 3 || firstGood) {
+			// Publish the first valid result at every severity. Otherwise alternating
+			// warning/poor samples can leave a working camera in loading forever.
+			const firstReading =
+				!settled[key] && next[key] !== QUALITY_STATUS.unknown;
+			if (
+				next[key] === QUALITY_STATUS.unknown ||
+				runs[key] >= 3 ||
+				firstReading
+			) {
 				visible[key] = next[key];
-				if (next[key] === QUALITY_STATUS.good) settled[key] = true;
+				if (next[key] !== QUALITY_STATUS.unknown) settled[key] = true;
 				if (key === "lighting")
 					visible.lightingDirection = next.lightingDirection;
 			}

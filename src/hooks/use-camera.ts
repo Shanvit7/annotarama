@@ -43,7 +43,7 @@ export type CapturedPhoto = {
 
 export type CameraResolution = { width: number; height: number };
 type TorchCapabilities = { torch?: boolean };
-type TorchConstraints = MediaTrackConstraints & {
+type TorchConstraints = Omit<MediaTrackConstraints, "advanced"> & {
 	advanced?: Array<MediaTrackConstraintSet & { torch?: boolean }>;
 };
 type CameraTrackConstraints = MediaTrackConstraints & {
@@ -142,6 +142,24 @@ const captureNativePhoto = async (
 };
 
 const JPEG_QUALITY = 0.92;
+
+// Mobile frame callbacks can stall while camera hardware reconfigures.
+// Keep the latest drawable frame usable instead of waiting forever.
+const waitForPreviewFrame = (video: HTMLVideoElement) =>
+	new Promise<void>((resolve) => {
+		let frameId: number | undefined;
+		let animationId: number | undefined;
+		const finish = () => {
+			clearTimeout(timer);
+			if (frameId !== undefined) video.cancelVideoFrameCallback(frameId);
+			if (animationId !== undefined) cancelAnimationFrame(animationId);
+			resolve();
+		};
+		const timer = setTimeout(finish, 250);
+		if (video.requestVideoFrameCallback)
+			frameId = video.requestVideoFrameCallback(finish);
+		else animationId = requestAnimationFrame(finish);
+	});
 
 const sampleMeanLuminance = (source: CanvasImageSource) => {
 	const canvas = document.createElement("canvas");
@@ -293,6 +311,7 @@ export const useCamera = () => {
 	const photoRef = useRef<CapturedPhoto | null>(null);
 	const requestIdRef = useRef(0);
 	const torchRequestRef = useRef(0);
+	const torchPendingRef = useRef(false);
 	const [status, setStatus] = useState<CameraStatus>(CAMERA_STATUS.idle);
 	const [error, setError] = useState<CameraError | null>(null);
 	const [photo, setPhoto] = useState<CapturedPhoto | null>(null);
@@ -306,6 +325,7 @@ export const useCamera = () => {
 
 	const releaseStream = useCallback(() => {
 		torchRequestRef.current += 1;
+		torchPendingRef.current = false;
 		setTorchPending(false);
 		if (trackEndedRef.current) trackEndedRef.current.onended = null;
 		trackEndedRef.current = null;
@@ -443,6 +463,7 @@ export const useCamera = () => {
 			const activeCameraId = settings?.deviceId ?? deviceId ?? null;
 			selectedCameraIdRef.current = activeCameraId;
 			setResolution(width > 0 && height > 0 ? { width, height } : null);
+			setTorchEnabled(settings?.torch ?? false);
 
 			try {
 				const capabilities = track.getCapabilities?.();
@@ -516,15 +537,7 @@ export const useCamera = () => {
 			await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 			try {
-				if (video.requestVideoFrameCallback) {
-					await new Promise<void>((resolve) => {
-						video.requestVideoFrameCallback(() => resolve());
-					});
-				} else {
-					await new Promise<void>((resolve) =>
-						requestAnimationFrame(() => resolve()),
-					);
-				}
+				await waitForPreviewFrame(video);
 
 				const isIOS =
 					/iphone|ipad|ipod/i.test(navigator.userAgent) ||
@@ -561,11 +574,7 @@ export const useCamera = () => {
 								await new Promise<void>((resolve) =>
 									setTimeout(resolve, 1_000),
 								);
-								if (video.requestVideoFrameCallback) {
-									await new Promise<void>((resolve) => {
-										video.requestVideoFrameCallback(() => resolve());
-									});
-								}
+								await waitForPreviewFrame(video);
 								context.drawImage(video, 0, 0, frameWidth, frameHeight);
 							},
 							frameWidth,
@@ -622,6 +631,7 @@ export const useCamera = () => {
 	}, [activeCameraIndex, cameraIds, startCamera]);
 
 	const setTorch = useCallback(async (enabled: boolean) => {
+		if (torchPendingRef.current) return false;
 		const track = streamRef.current?.getVideoTracks()[0];
 		let capabilities: TorchCapabilities | undefined;
 		try {
@@ -654,11 +664,17 @@ export const useCamera = () => {
 		}
 
 		const requestId = ++torchRequestRef.current;
-		// Reflect the requested state immediately; mobile torch round-trips are slow.
-		setTorchEnabled(enabled);
+		// Acknowledge immediately, but only report enabled after hardware confirms.
+		torchPendingRef.current = true;
 		setTorchPending(true);
 		try {
-			const constraints: TorchConstraints = { advanced: [{ torch: enabled }] };
+			const constraints: TorchConstraints = track.getConstraints();
+			constraints.advanced = [
+				...(constraints.advanced ?? []).map(
+					({ torch: _torch, ...rest }) => rest,
+				),
+				{ torch: enabled },
+			];
 			await track.applyConstraints(constraints);
 			if (
 				requestId !== torchRequestRef.current ||
@@ -672,14 +688,12 @@ export const useCamera = () => {
 		} catch (torchError) {
 			if (requestId !== torchRequestRef.current) return false;
 			logger.warn("Could not change torch state", torchError);
-			// Revert to what the track actually reports, or the opposite of the failed request.
+			// Keep the last confirmed state if the camera cannot report its state.
 			try {
 				const actualTorchState = track.getSettings().torch;
-				setTorchEnabled(
-					actualTorchState === undefined ? !enabled : actualTorchState,
-				);
+				if (actualTorchState !== undefined) setTorchEnabled(actualTorchState);
 			} catch {
-				setTorchEnabled(!enabled);
+				// The last known state is more truthful than guessing the opposite.
 			}
 			setError(
 				createCameraError(
@@ -689,7 +703,10 @@ export const useCamera = () => {
 			);
 			return false;
 		} finally {
-			if (requestId === torchRequestRef.current) setTorchPending(false);
+			if (requestId === torchRequestRef.current) {
+				torchPendingRef.current = false;
+				setTorchPending(false);
+			}
 		}
 	}, []);
 

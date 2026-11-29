@@ -7,21 +7,21 @@ import {
 	nativeCropRect,
 	QUALITY_STATUS,
 	rgbaToGray,
-	unknownCapturedPhotoQuality,
 } from "@/lib/camera/quality";
 
-type PhotoQualityRequest = {
-	id: number;
-	photo: Blob;
-	bitmap: ImageBitmap | null;
-};
+type PhotoQualityRequest = { id: number } & (
+	| { live: true; bitmap: ImageBitmap }
+	| { live?: false; photo: Blob; bitmap: ImageBitmap | null }
+);
 
 self.onmessage = async ({ data }: MessageEvent<PhotoQualityRequest>) => {
 	let bitmap = data.bitmap;
 	try {
-		bitmap ??= await createImageBitmap(data.photo, {
-			imageOrientation: "from-image",
-		});
+		if (!bitmap && !data.live)
+			bitmap = await createImageBitmap(data.photo, {
+				imageOrientation: "from-image",
+			});
+		if (!bitmap) throw new Error("Image unavailable");
 		// Pass 1: native 1:1 pixels for sharpness — a downsample erases the
 		// softness being measured.
 		const crop = nativeCropRect(bitmap.width, bitmap.height);
@@ -29,10 +29,7 @@ self.onmessage = async ({ data }: MessageEvent<PhotoQualityRequest>) => {
 		const focusContext = focusCanvas.getContext("2d", {
 			willReadFrequently: true,
 		});
-		if (!focusContext) {
-			self.postMessage({ id: data.id, result: unknownCapturedPhotoQuality });
-			return;
-		}
+		if (!focusContext) throw new Error("Image analysis unavailable");
 		focusContext.drawImage(
 			bitmap,
 			crop.sx,
@@ -58,10 +55,7 @@ self.onmessage = async ({ data }: MessageEvent<PhotoQualityRequest>) => {
 		const lightingContext = lightingCanvas.getContext("2d", {
 			willReadFrequently: true,
 		});
-		if (!lightingContext) {
-			self.postMessage({ id: data.id, result: unknownCapturedPhotoQuality });
-			return;
-		}
+		if (!lightingContext) throw new Error("Image analysis unavailable");
 		lightingContext.drawImage(bitmap, 0, 0, size.width, size.height);
 		const lightingGray = new Uint8Array(size.width * size.height);
 		rgbaToGray(
@@ -70,15 +64,17 @@ self.onmessage = async ({ data }: MessageEvent<PhotoQualityRequest>) => {
 		);
 		const lightingSample = analyzeGray(lightingGray, size.width, size.height);
 
-		if (!focusSample || !lightingSample) {
-			self.postMessage({ id: data.id, result: unknownCapturedPhotoQuality });
+		if (!focusSample || !lightingSample)
+			throw new Error("Image analysis unavailable");
+		const metrics = combineCapturedMetrics(focusSample, lightingSample);
+		if (data.live) {
+			self.postMessage(
+				{ id: data.id, result: { metrics, gray: lightingGray } },
+				{ transfer: [lightingGray.buffer] },
+			);
 			return;
 		}
-		const result = classifyQuality(
-			combineCapturedMetrics(focusSample, lightingSample),
-			null,
-			NATIVE_FOCUS_THRESHOLDS,
-		);
+		const result = classifyQuality(metrics, null, NATIVE_FOCUS_THRESHOLDS);
 		self.postMessage({
 			id: data.id,
 			result: { ...result, stability: QUALITY_STATUS.unknown },
