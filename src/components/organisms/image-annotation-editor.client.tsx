@@ -72,7 +72,9 @@ const ImageAnnotationEditor = ({
 								<span className="font-medium text-primary">Click</span> a box to
 								move or resize ·{" "}
 								<span className="font-medium text-primary">Drag</span> empty
-								space to draw
+								space to draw ·{" "}
+								<span className="font-medium text-primary">Scroll</span> to move
+								around a zoomed photo
 							</span>
 						</p>
 					</div>
