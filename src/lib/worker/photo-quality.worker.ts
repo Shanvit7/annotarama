@@ -2,9 +2,13 @@ import {
 	analysisSize,
 	analyzeGray,
 	classifyQuality,
+	combineCapturedMetrics,
+	NATIVE_FOCUS_THRESHOLDS,
+	nativeCropRect,
+	QUALITY_STATUS,
 	rgbaToGray,
 	unknownCapturedPhotoQuality,
-} from "@/lib/image-quality";
+} from "@/lib/camera/quality";
 
 type PhotoQualityRequest = {
 	id: number;
@@ -18,21 +22,67 @@ self.onmessage = async ({ data }: MessageEvent<PhotoQualityRequest>) => {
 		bitmap ??= await createImageBitmap(data.photo, {
 			imageOrientation: "from-image",
 		});
-		const size = analysisSize(bitmap.width, bitmap.height);
-		const canvas = new OffscreenCanvas(size.width, size.height);
-		const context = canvas.getContext("2d", { willReadFrequently: true });
-		if (!context) {
+		// Pass 1: native 1:1 pixels for sharpness — a downsample erases the
+		// softness being measured.
+		const crop = nativeCropRect(bitmap.width, bitmap.height);
+		const focusCanvas = new OffscreenCanvas(crop.width, crop.height);
+		const focusContext = focusCanvas.getContext("2d", {
+			willReadFrequently: true,
+		});
+		if (!focusContext) {
 			self.postMessage({ id: data.id, result: unknownCapturedPhotoQuality });
 			return;
 		}
-		context.drawImage(bitmap, 0, 0, size.width, size.height);
-		const gray = new Uint8Array(size.width * size.height);
-		rgbaToGray(context.getImageData(0, 0, size.width, size.height).data, gray);
-		const metrics = analyzeGray(gray, size.width, size.height);
-		const result = metrics
-			? classifyQuality(metrics, null)
-			: unknownCapturedPhotoQuality;
-		self.postMessage({ id: data.id, result });
+		focusContext.drawImage(
+			bitmap,
+			crop.sx,
+			crop.sy,
+			crop.width,
+			crop.height,
+			0,
+			0,
+			crop.width,
+			crop.height,
+		);
+		const focusGray = new Uint8Array(crop.width * crop.height);
+		rgbaToGray(
+			focusContext.getImageData(0, 0, crop.width, crop.height).data,
+			focusGray,
+		);
+		const focusSample = analyzeGray(focusGray, crop.width, crop.height);
+
+		// Pass 2: whole frame for exposure — one dark corner or a bright window
+		// must not decide the lighting verdict.
+		const size = analysisSize(bitmap.width, bitmap.height);
+		const lightingCanvas = new OffscreenCanvas(size.width, size.height);
+		const lightingContext = lightingCanvas.getContext("2d", {
+			willReadFrequently: true,
+		});
+		if (!lightingContext) {
+			self.postMessage({ id: data.id, result: unknownCapturedPhotoQuality });
+			return;
+		}
+		lightingContext.drawImage(bitmap, 0, 0, size.width, size.height);
+		const lightingGray = new Uint8Array(size.width * size.height);
+		rgbaToGray(
+			lightingContext.getImageData(0, 0, size.width, size.height).data,
+			lightingGray,
+		);
+		const lightingSample = analyzeGray(lightingGray, size.width, size.height);
+
+		if (!focusSample || !lightingSample) {
+			self.postMessage({ id: data.id, result: unknownCapturedPhotoQuality });
+			return;
+		}
+		const result = classifyQuality(
+			combineCapturedMetrics(focusSample, lightingSample),
+			null,
+			NATIVE_FOCUS_THRESHOLDS,
+		);
+		self.postMessage({
+			id: data.id,
+			result: { ...result, stability: QUALITY_STATUS.unknown },
+		});
 	} catch (error) {
 		self.postMessage({
 			id: data.id,

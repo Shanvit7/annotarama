@@ -2,6 +2,7 @@
 
 ## Code style
 
+- Never use `any`, `as any`, or `@ts-ignore` to silence a type error; give the value a real type (`unknown` plus a narrowing guard, a generic parameter, or a discriminated union). Biome's `suspicious/noExplicitAny` is an error, so `pnpm check` enforces it across `src/`, `e2e/`, and `scripts/`. Follow `.agents/skills/typescript-advanced-types/SKILL.md` when a shape needs generics, conditional, mapped, or template-literal types instead of a wide catch-all.
 - Use `const` arrow functions; do not use function declarations. Never use `var`; use template literals for interpolation and strict equality (`===`/`!==`). Do not rewrite untouched scaffold only to change syntax style.
 - Use the configured `@/` alias for project-local imports under `src/`, including Node unit tests; avoid relative imports between handwritten app modules. Leave generated imports (such as `src/routeTree.gen.ts`) relative when required. Keep TypeScript imports extensionless and follow this repo's Biome formatting.
 - Keep Node unit tests in `scripts/tests/` (not `src/`); keep browser end-to-end tests in `e2e/`. Node-run unit tests resolve `@/` through `scripts/node-alias.mjs`, loaded by the `test` script via `--import`; do not switch source files to relative imports to satisfy the test runner.
@@ -23,6 +24,7 @@
 ## Component architecture
 
 - Follow `.agents/skills/atomic-design-fundamentals/SKILL.md`: treat design tokens as quarks, reusable controls as atoms, and compose components upward; routes should use reusable components instead of embedding them.
+- Define event handlers as named `const handleX = (...) => ...` inside the component and pass them by reference (`onClick={handleClose}`). Do not inline arrow functions in JSX props. When a handler needs an item from a list, pick one shape and stay consistent: either a factory (`handleSortChange(order)` returning a handler) or a named local const declared inside the `.map` callback, keeping the JSX attributes clean.
 
 ## Naming
 

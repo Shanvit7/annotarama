@@ -32,6 +32,7 @@ Annotarama helps people capture images with a device camera and annotate them in
 - Select, move, resize, label, and delete annotations.
 - Keep annotations aligned with their image when it is resized.
 - Automatically save the photo and its annotation geometry and labels locally; restore them after refresh in the same tab.
+- Before leaving the annotation editor, show the browser's native confirmation if any annotation has non-empty label text, using the same condition as the Back to capture warning; do not prompt when all labels are empty.
 - Queue per-tab data cleanup when its tab closes and perform cleanup on the next visit to this origin; expire stale records as a fallback.
 - Provide a clear way to view and manage all annotations.
 

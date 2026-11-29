@@ -17,20 +17,24 @@ const AnnotationConfirmationDialog = ({
 }: PropsWithCall<AnnotationConfirmationProps, boolean, unknown>) => {
 	const confirmed = useRef(false);
 
+	const handleOpenChange = (open: boolean) => {
+		if (!open && !call.ended) call.end(false);
+	};
+	// The caller moves focus to the surviving row after success.
+	const handleCloseAutoFocus = (event: Event) => {
+		if (confirmed.current) event.preventDefault();
+	};
+	const handleConfirm = () => {
+		confirmed.current = true;
+		call.end(true);
+	};
+
 	return (
-		<AlertDialog.Root
-			open
-			onOpenChange={(open) => {
-				if (!open && !call.ended) call.end(false);
-			}}
-		>
+		<AlertDialog.Root open onOpenChange={handleOpenChange}>
 			<AlertDialog.Portal>
 				<AlertDialog.Overlay className="fixed inset-0 z-50 bg-secondary/40" />
 				<AlertDialog.Content
-					onCloseAutoFocus={(event) => {
-						// The caller moves focus to the surviving row after success.
-						if (confirmed.current) event.preventDefault();
-					}}
+					onCloseAutoFocus={handleCloseAutoFocus}
 					className="fixed left-1/2 top-1/2 z-50 w-[min(20rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-3 text-secondary shadow-lg outline-none"
 				>
 					<div className="flex items-start gap-2">
@@ -59,10 +63,7 @@ const AnnotationConfirmationDialog = ({
 						<AlertDialog.Action asChild>
 							<button
 								type="button"
-								onClick={() => {
-									confirmed.current = true;
-									call.end(true);
-								}}
+								onClick={handleConfirm}
 								className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-md bg-error px-3 text-sm font-medium text-surface transition-colors hover:bg-error/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 							>
 								{confirmLabel}

@@ -6,7 +6,7 @@ import { AnnotationConfirmation } from "@/components/molecules/annotation-confir
 import { PhotoRestorePlaceholder } from "@/components/organisms/camera-capture/photo-restore-placeholder";
 import { CapturedPhotoSummary } from "@/components/organisms/camera-live-quality";
 import { ImageAnnotationEditor } from "@/components/organisms/image-annotation-editor";
-import { hasAnnotationText } from "@/lib/annotation-text";
+import { hasAnnotationText } from "@/lib/annotations/text";
 import { TOAST_DURATION_MS } from "@/lib/constants";
 import { logger } from "@/lib/logger";
 import {
@@ -103,6 +103,8 @@ const AnnotatePage = () => {
 		}
 	};
 
+	const handleDiscardPhoto = () => void handleBackToCapture();
+
 	const photoDetails = draft ? (
 		<CapturedPhotoSummary
 			quality={draft.photoQuality ?? null}
@@ -118,7 +120,7 @@ const AnnotatePage = () => {
 			<header className="flex h-14 shrink-0 items-center border-b border-border/60 px-4">
 				<ArrowButton
 					text="Back to capture"
-					onClick={() => void handleBackToCapture()}
+					onClick={handleDiscardPhoto}
 					disabled={isLoading}
 					aria-label="Back to capture; discard photo and annotations"
 					title="Discard this photo and its annotations"

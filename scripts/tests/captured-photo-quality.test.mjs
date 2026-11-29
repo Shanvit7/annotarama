@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assessCapturedPhoto } from "@/lib/captured-photo-quality.ts";
+import { assessCapturedPhoto } from "@/lib/camera/captured-photo-quality.ts";
 
 const stubGlobal = (t, key, value) => {
 	const original = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -42,6 +42,7 @@ test("assesses saved-image pixels and closes decoded bitmap", async (t) => {
 		focus: "poor",
 		lighting: "good",
 		lightingDirection: "balanced",
+		stability: "unknown",
 	});
 	assert.deepEqual(imageOptions, { imageOrientation: "from-image" });
 	assert.equal(closed, true);
@@ -102,18 +103,24 @@ test("classifies deterministic sharp, blurred, and dark saved-photo pixels", asy
 		return result;
 	};
 
-	assert.deepEqual(
-		await assess((x, y) => ((x + y) % 2 === 0 ? 80 : 160)),
-		{ focus: "good", lighting: "good", lightingDirection: "balanced" },
-	);
-	assert.deepEqual(
-		await assess((x) => 80 + Math.floor(x / 2) * 4),
-		{ focus: "poor", lighting: "good", lightingDirection: "balanced" },
-	);
-	assert.deepEqual(
-		await assess((x, y) => ((x + y) % 2 === 0 ? 10 : 30)),
-		{ focus: "good", lighting: "poor", lightingDirection: "dark" },
-	);
+	assert.deepEqual(await assess((x, y) => ((x + y) % 2 === 0 ? 80 : 160)), {
+		focus: "good",
+		lighting: "good",
+		lightingDirection: "balanced",
+		stability: "unknown",
+	});
+	assert.deepEqual(await assess((x) => 80 + Math.floor(x / 2) * 4), {
+		focus: "poor",
+		lighting: "good",
+		lightingDirection: "balanced",
+		stability: "unknown",
+	});
+	assert.deepEqual(await assess((x, y) => ((x + y) % 2 === 0 ? 10 : 30)), {
+		focus: "good",
+		lighting: "poor",
+		lightingDirection: "dark",
+		stability: "unknown",
+	});
 });
 
 test("returns unknown checks when saved image cannot be decoded", async (t) => {
@@ -125,5 +132,6 @@ test("returns unknown checks when saved image cannot be decoded", async (t) => {
 		focus: "unknown",
 		lighting: "unknown",
 		lightingDirection: "unknown",
+		stability: "unknown",
 	});
 });

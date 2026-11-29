@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adjustRectangleForKey } from "@/lib/annotation-keyboard.ts";
+import { adjustRectangleForKey } from "@/lib/annotations/keyboard.ts";
 
 const rectangle = {
 	x: 20,

@@ -36,13 +36,14 @@ export type QualityChecks = {
 };
 export type CapturedPhotoQuality = Pick<
 	QualityChecks,
-	"focus" | "lighting" | "lightingDirection"
+	"focus" | "lighting" | "lightingDirection" | "stability"
 >;
 
 export const unknownCapturedPhotoQuality: CapturedPhotoQuality = {
 	focus: QUALITY_STATUS.unknown,
 	lighting: QUALITY_STATUS.unknown,
 	lightingDirection: "unknown",
+	stability: QUALITY_STATUS.unknown,
 };
 export type LiveQuality = QualityChecks & {
 	overall: QualityStatus;
@@ -62,6 +63,41 @@ export const unknownQuality: LiveQuality = {
 	preview: null,
 	unavailable: false,
 };
+
+export type FocusThresholds = { good: number; warning: number };
+// Tuned on 320px preview frames, where sensor detail is already lost.
+const PREVIEW_FOCUS_THRESHOLDS: FocusThresholds = { good: 150, warning: 60 };
+// Tuned on 1:1 sensor pixels, where real detail lives; a soft still lands far below.
+export const NATIVE_FOCUS_THRESHOLDS: FocusThresholds = {
+	good: 800,
+	warning: 250,
+};
+
+// Largest native (unscaled) square used for still-photo focus analysis.
+const NATIVE_ANALYSIS_SIZE = 512;
+
+// Centers a native-resolution square inside the image so focus is measured on
+// real sensor pixels instead of an image-wide downsample that hides softness.
+export const nativeCropRect = (width: number, height: number) => {
+	const size = Math.min(NATIVE_ANALYSIS_SIZE, width, height);
+	return {
+		sx: Math.round((width - size) / 2),
+		sy: Math.round((height - size) / 2),
+		width: size,
+		height: size,
+	};
+};
+
+// Sharpness must come from native pixels, but exposure must describe the whole
+// frame: a centre crop can be all dark clothing on a bright scene. So the two
+// measurements are taken from different passes and merged here.
+export const combineCapturedMetrics = (
+	focusSample: PixelMetrics,
+	lightingSample: PixelMetrics,
+): PixelMetrics => ({
+	...lightingSample,
+	laplacianVariance: focusSample.laplacianVariance,
+});
 
 export const analysisSize = (width: number, height: number) => {
 	const scale = Math.min(1, 320 / Math.max(width, height));
@@ -249,6 +285,7 @@ export const overallStatus = (checks: QualityChecks): QualityStatus => {
 export const classifyQuality = (
 	metrics: PixelMetrics,
 	motion: number | null,
+	focusThresholds: FocusThresholds = PREVIEW_FOCUS_THRESHOLDS,
 ): QualityChecks => {
 	const { meanLuma, darkFraction, brightFraction, laplacianVariance } = metrics;
 	const dark = meanLuma < 60 || darkFraction >= 0.1;
@@ -273,10 +310,12 @@ export const classifyQuality = (
 		case laplacianVariance === null:
 			focus = QUALITY_STATUS.unknown;
 			break;
-		case typeof laplacianVariance === "number" && laplacianVariance > 150:
+		case typeof laplacianVariance === "number" &&
+			laplacianVariance > focusThresholds.good:
 			focus = QUALITY_STATUS.good;
 			break;
-		case typeof laplacianVariance === "number" && laplacianVariance >= 60:
+		case typeof laplacianVariance === "number" &&
+			laplacianVariance >= focusThresholds.warning:
 			focus = QUALITY_STATUS.warning;
 			break;
 		default:
@@ -317,12 +356,15 @@ export const classifyQuality = (
 };
 
 // Experimental thresholds: calibrate with the same longest-side 320px preprocessing.
-export const createQualityFilter = () => {
+export const createQualityFilter = (
+	focusThresholds: FocusThresholds = PREVIEW_FOCUS_THRESHOLDS,
+) => {
 	let smoothed: PixelMetrics | null = null;
 	let smoothedMotion: number | null = null;
 	const visible = { ...unknownChecks };
 	let candidate = { ...unknownChecks };
 	const runs = { focus: 0, lighting: 0, stability: 0 };
+	const settled = { focus: false, lighting: false, stability: false };
 	const ema = (previous: number | null, next: number | null): number | null =>
 		next === null
 			? null
@@ -345,15 +387,20 @@ export const createQualityFilter = () => {
 			),
 		};
 		smoothedMotion = ema(smoothedMotion, motion);
-		const next = classifyQuality(smoothed, smoothedMotion);
+		const next = classifyQuality(smoothed, smoothedMotion, focusThresholds);
 		for (const key of ["focus", "lighting", "stability"] as const) {
 			const same =
 				next[key] === candidate[key] &&
 				(key !== "lighting" ||
 					next.lightingDirection === candidate.lightingDirection);
 			runs[key] = same ? runs[key] + 1 : 1;
-			if (next[key] === QUALITY_STATUS.unknown || runs[key] >= 3) {
+			// A confident "good" reading needs no confirmation, so the indicator
+			// stops showing a placeholder on the first usable frame. Anything else
+			// still needs three agreeing samples to avoid flickering alarms.
+			const firstGood = !settled[key] && next[key] === QUALITY_STATUS.good;
+			if (next[key] === QUALITY_STATUS.unknown || runs[key] >= 3 || firstGood) {
 				visible[key] = next[key];
+				if (next[key] === QUALITY_STATUS.good) settled[key] = true;
 				if (key === "lighting")
 					visible.lightingDirection = next.lightingDirection;
 			}

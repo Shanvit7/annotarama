@@ -1,7 +1,7 @@
 import type { ImageAnnotation } from "@annotorious/react";
 import Dexie, { type Table } from "dexie";
 import type { CapturedPhoto } from "@/hooks/use-camera";
-import type { CapturedPhotoQuality } from "@/lib/image-quality";
+import type { CapturedPhotoQuality } from "@/lib/camera/quality";
 import { logger } from "@/lib/logger";
 
 const SESSION_KEY = "annotarama:photo-session";

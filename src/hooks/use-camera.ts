@@ -512,6 +512,8 @@ export const useCamera = () => {
 			}
 
 			setStatus(CAMERA_STATUS.capturing);
+			// Paint the capture state before the camera round trip so the tap is acknowledged.
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 			try {
 				if (video.requestVideoFrameCallback) {
@@ -543,9 +545,10 @@ export const useCamera = () => {
 					videoHeight: video.videoHeight,
 					trackReadyState: track.readyState,
 					trackMuted: track.muted,
-					nativeLuminance: nativeAttempt.bitmap
-						? sampleMeanLuminance(nativeAttempt.bitmap)
-						: null,
+					nativeLuminance:
+						APP_IS_DEVELOPMENT && nativeAttempt.bitmap
+							? sampleMeanLuminance(nativeAttempt.bitmap)
+							: null,
 				});
 				const fallback = nativeAttempt.photo
 					? null

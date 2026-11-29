@@ -7,7 +7,7 @@ import {
 	QUALITY_STATUS,
 	type QualityStatus,
 	qualitySuggestion,
-} from "@/lib/image-quality";
+} from "@/lib/camera/quality";
 
 const adviceTones: Record<
 	"overlay" | "panel",
@@ -251,10 +251,11 @@ export const CapturedPhotoSummary = ({
 		quality,
 	});
 	const qualityStatus = assessment.overall;
+	const shown = (value: string) => (isAnalyzing ? "Checking…" : value);
 	const metrics: PhotoMetric[] = [
 		{
 			label: "Photo quality",
-			value: isAnalyzing ? "Checking…" : photoQualityLabels[qualityStatus],
+			value: shown(photoQualityLabels[qualityStatus]),
 			status: qualityStatus,
 		},
 		{
@@ -265,17 +266,20 @@ export const CapturedPhotoSummary = ({
 		{ label: "File size", value: fileSize, status: assessment.fileSize },
 		{
 			label: "Sharpness",
-			value: isAnalyzing
-				? "Checking…"
-				: focusLabels[quality?.focus ?? QUALITY_STATUS.unknown],
+			value: shown(focusLabels[quality?.focus ?? QUALITY_STATUS.unknown]),
 			status: quality?.focus ?? QUALITY_STATUS.unknown,
 		},
 		{
 			label: "Lighting",
-			value: isAnalyzing
-				? "Checking…"
-				: lightingLabels[quality?.lightingDirection ?? "unknown"],
+			value: shown(lightingLabels[quality?.lightingDirection ?? "unknown"]),
 			status: quality?.lighting ?? QUALITY_STATUS.unknown,
+		},
+		{
+			label: "Stability",
+			value: shown(
+				stabilityLabels[quality?.stability ?? QUALITY_STATUS.unknown],
+			),
+			status: quality?.stability ?? QUALITY_STATUS.unknown,
 		},
 	];
 	const presentation = getSummaryPresentation(

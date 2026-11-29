@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useState } from "react";
-import { type LiveQuality, unknownQuality } from "@/lib/image-quality";
-import { startLiveQuality } from "@/lib/live-quality-sampler";
+import { startLiveQuality } from "@/lib/camera/live-quality-sampler";
+import { type LiveQuality, unknownQuality } from "@/lib/camera/quality";
 
 // Sample only while the camera preview is live; disabling cancels sampling.
 export const useLiveImageQuality = (

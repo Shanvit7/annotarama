@@ -5,15 +5,20 @@ import {
 	analyzeGray,
 	assessPhoto,
 	classifyQuality,
+	combineCapturedMetrics,
 	createQualityFilter,
 	meanAbsoluteDifference,
+	NATIVE_FOCUS_THRESHOLDS,
+	nativeCropRect,
 	overallStatus,
 	qualitySuggestion,
 	rgbaToGray,
 	unknownChecks,
-} from "@/lib/image-quality.ts";
+} from "@/lib/camera/quality.ts";
 
-const { startLiveQuality } = await import("@/lib/live-quality-sampler.ts");
+const { startLiveQuality } = await import(
+	"@/lib/camera/live-quality-sampler.ts"
+);
 const balanced = {
 	meanLuma: 120,
 	darkFraction: 0,
@@ -158,6 +163,83 @@ test("uniform frames, clipping proxies, insufficient and invalid dimensions", ()
 	assert.equal(metrics.brightFraction, 2 / 6);
 });
 
+test("exposure comes from the whole frame while sharpness stays native", () => {
+	// A dark subject in a bright room: the centre crop is dark, the frame is not.
+	const cropSample = {
+		meanLuma: 24,
+		darkFraction: 0.86,
+		brightFraction: 0,
+		laplacianVariance: 1500,
+	};
+	const frameSample = {
+		meanLuma: 150,
+		darkFraction: 0.02,
+		brightFraction: 0.05,
+		laplacianVariance: 35,
+	};
+	const merged = combineCapturedMetrics(cropSample, frameSample);
+	assert.deepEqual(merged, {
+		meanLuma: 150,
+		darkFraction: 0.02,
+		brightFraction: 0.05,
+		laplacianVariance: 1500,
+	});
+	const verdict = classifyQuality(merged, null, NATIVE_FOCUS_THRESHOLDS);
+	assert.equal(verdict.lighting, "good");
+	assert.equal(verdict.focus, "good");
+});
+
+test("still photos are judged on native pixels, not a downscaled frame", () => {
+	const width = 4000;
+	const height = 3000;
+	const crop = nativeCropRect(width, height);
+	assert.deepEqual(crop, { sx: 1744, sy: 1244, width: 512, height: 512 });
+	assert.deepEqual(nativeCropRect(300, 200), {
+		sx: 50,
+		sy: 0,
+		width: 200,
+		height: 200,
+	});
+
+	// Same 512px checkered scene at 1:1, one sharp and one softened over 8px.
+	const size = 512;
+	const scene = new Float32Array(size * size);
+	for (let y = 0; y < size; y++)
+		for (let x = 0; x < size; x++) {
+			scene[y * size + x] = ((x >> 5) + (y >> 5)) % 2 === 0 ? 210 : 60;
+		}
+	const soften = (radius) => {
+		const out = new Uint8Array(size * size);
+		for (let y = 0; y < size; y++)
+			for (let x = 0; x < size; x++) {
+				let sum = 0;
+				let count = 0;
+				for (let dy = -radius; dy <= radius; dy += 2)
+					for (let dx = -radius; dx <= radius; dx += 2) {
+						const sy = Math.min(size - 1, Math.max(0, y + dy));
+						const sx = Math.min(size - 1, Math.max(0, x + dx));
+						sum += scene[sy * size + sx];
+						count++;
+					}
+				out[y * size + x] = Math.round(sum / count);
+			}
+		return out;
+	};
+	const sharpMetrics = analyzeGray(soften(0), size, size);
+	const softMetrics = analyzeGray(soften(8), size, size);
+
+	assert.equal(
+		classifyQuality(sharpMetrics, null, NATIVE_FOCUS_THRESHOLDS).focus,
+		"good",
+	);
+	assert.notEqual(
+		classifyQuality(softMetrics, null, NATIVE_FOCUS_THRESHOLDS).focus,
+		"good",
+	);
+	// A downsample keeps the same soft scene looking sharp: the old false pass.
+	assert.equal(classifyQuality(softMetrics, null).focus, "good");
+});
+
 test("synthetic edge has greater Laplacian variance than a blurred edge", () => {
 	const sharp = new Uint8Array(81);
 	const soft = new Uint8Array(81);
@@ -267,19 +349,22 @@ test("lighting direction, worst severity, overall ordering and guidance priority
 
 test("EMA and three consecutive candidates; unknown motion resets immediately", () => {
 	const filter = createQualityFilter();
-	assert.equal(filter(balanced, null).focus, "unknown");
-	assert.equal(filter(balanced, 0).focus, "unknown");
+	// A good first reading shows immediately; alarms still need three agreeing samples.
+	const first = filter(balanced, null);
+	assert.equal(first.focus, "good");
+	assert.equal(first.stability, "unknown");
+	assert.equal(filter(balanced, 0).focus, "good");
 	const third = filter(balanced, 0);
 	assert.equal(third.focus, "good");
-	assert.equal(third.stability, "unknown");
-	assert.equal(filter(balanced, 0).stability, "good");
+	// Stability publishes as soon as one good motion reading exists.
+	assert.equal(third.stability, "good");
 	assert.equal(filter(balanced, null).stability, "unknown");
 	assert.equal(filter({ ...balanced, laplacianVariance: 0 }, 0).focus, "good");
 	let result;
 	for (let i = 0; i < 12; i++)
 		result = filter({ ...balanced, laplacianVariance: 0 }, 0);
 	assert.equal(result.focus, "poor");
-	assert.equal(createQualityFilter()(balanced, null).focus, "unknown");
+	assert.equal(createQualityFilter()(balanced, null).focus, "good");
 });
 
 const fixture = (t, nativeFrames = true) => {
@@ -416,7 +501,8 @@ test("sampler waits for intrinsic current data and throttles native frames", (t)
 	f.frame();
 	assert.equal(f.latest().stability, "unknown");
 	f.frame(30);
-	assert.equal(f.draws(), 1);
+	// Two passes per sample: full frame for exposure/motion, native crop for focus.
+	assert.equal(f.draws(), 2);
 	f.frame(170);
 	f.frame();
 	f.frame();
