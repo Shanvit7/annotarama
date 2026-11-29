@@ -73,7 +73,7 @@ const lightingLabels: Record<LightingDirection, string> = {
 type IndicatorProps = {
 	quality: LiveQuality;
 	torchSupported: boolean;
-	torchEnabled: boolean;
+	torchEnabled: boolean | null;
 	torchPending: boolean;
 };
 

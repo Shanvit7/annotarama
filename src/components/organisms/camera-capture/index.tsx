@@ -198,8 +198,10 @@ export const CameraCapture = () => {
 	}, [photo]);
 
 	useEffect(() => {
-		if (error) toast.error(error.message, { duration: TOAST_DURATION_MS });
-	}, [error]);
+		// Blocking errors stay beside Retry; toasts only supplement live controls.
+		if (error && status !== CAMERA_STATUS.error)
+			toast.error(error.message, { duration: TOAST_DURATION_MS });
+	}, [error, status]);
 
 	return (
 		<div

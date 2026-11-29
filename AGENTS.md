@@ -23,6 +23,7 @@
 
 ## Component architecture
 
+- Group related React state in an object when values form one cohesive snapshot and commonly change together; keep independent or derived values separate. Use functional updates when patching object state to avoid stale values and overwriting sibling fields.
 - Follow `.agents/skills/atomic-design-fundamentals/SKILL.md`: treat design tokens as quarks, reusable controls as atoms, and compose components upward; routes should use reusable components instead of embedding them.
 - Define event handlers as named `const handleX = (...) => ...` inside the component and pass them by reference (`onClick={handleClose}`). Do not inline arrow functions in JSX props. When a handler needs an item from a list, pick one shape and stay consistent: either a factory (`handleSortChange(order)` returning a handler) or a named local const declared inside the `.map` callback, keeping the JSX attributes clean.
 

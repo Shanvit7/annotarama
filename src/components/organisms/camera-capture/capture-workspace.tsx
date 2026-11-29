@@ -49,7 +49,7 @@ const LiveQualityOverlay = ({
 	isLive: boolean;
 	quality: LiveQuality;
 	torchSupported: boolean;
-	torchEnabled: boolean;
+	torchEnabled: boolean | null;
 	torchPending: boolean;
 }) => {
 	if (!isLive) return null;
@@ -223,7 +223,8 @@ const CapturePreviewFrame = ({
 	const { photo, videoRef } = camera;
 	const handleStart = () => void camera.startCamera();
 	const handleSwitchCamera = () => void camera.switchCamera();
-	const handleTorch = () => void camera.setTorch(!camera.torchEnabled);
+	const handleTorch = () =>
+		void camera.setTorch(!(camera.torchEnabled ?? camera.torchRequested));
 
 	return (
 		<div className={getPreviewFrameClass(isLive, isCaptured, liveBorderClass)}>
@@ -236,7 +237,7 @@ const CapturePreviewFrame = ({
 				aria-hidden={!isLive}
 				className={
 					isLive || camera.status === CAMERA_STATUS.capturing
-						? "absolute inset-0 size-full object-cover md:object-contain"
+						? "absolute inset-0 size-full bg-secondary object-contain"
 						: "hidden"
 				}
 			/>
@@ -265,11 +266,13 @@ const CapturePreviewFrame = ({
 			/>
 			<CameraPreviewControls
 				status={camera.status}
+				error={camera.error}
 				isPhotoProcessing={isAnalyzingPhoto || isPhotoSaving}
 				isReviewingPhoto={isReviewingPhoto}
 				canSwitchCamera={camera.canSwitchCamera}
 				torchSupported={camera.torchSupported}
 				torchEnabled={camera.torchEnabled}
+				torchRequested={camera.torchRequested}
 				torchPending={camera.torchPending}
 				onStart={handleStart}
 				onCapture={onCapture}

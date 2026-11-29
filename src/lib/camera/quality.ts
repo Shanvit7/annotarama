@@ -449,7 +449,7 @@ export const createQualityFilter = (
 export const qualitySuggestion = (
 	quality: QualityChecks,
 	torchSupported: boolean,
-	torchEnabled: boolean,
+	torchEnabled: boolean | null,
 ) => {
 	for (const severity of [
 		QUALITY_STATUS.poor,
@@ -462,7 +462,7 @@ export const qualitySuggestion = (
 				return "Avoid glare and deep shadows.";
 			if (quality.lightingDirection === LIGHTING_DIRECTION.bright)
 				return "Reduce direct light or move away from glare.";
-			return torchSupported && !torchEnabled
+			return torchSupported && torchEnabled === false
 				? "Increase light or turn on the torch."
 				: "Increase ambient light.";
 		}

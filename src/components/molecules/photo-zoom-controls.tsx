@@ -29,31 +29,32 @@ export const PhotoZoomControls = ({
 			<span className="shrink-0">
 				{imageWidth} × {imageHeight}
 			</span>
-			<fieldset className="m-0 hidden shrink-0 items-center gap-1 border-0 p-0 lg:inline-flex">
+			<fieldset className="m-0 inline-flex shrink-0 items-center gap-1 border-0 p-0">
 				<legend className="sr-only">Photo zoom</legend>
 				<button
 					type="button"
 					aria-label="Zoom out"
 					disabled={zoom <= ZOOM_MIN}
 					onClick={handleZoomOut}
-					className="inline-flex size-10 items-center justify-center rounded-md text-neutral-dark hover:bg-surface-muted disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+					className="inline-flex size-11 items-center justify-center rounded-md text-neutral-dark hover:bg-surface-muted disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
 				>
 					<Minus aria-hidden="true" className="size-4" />
 				</button>
+				<span className="min-w-8 text-center">{Math.round(zoom * 100)}%</span>
 				<button
 					type="button"
 					aria-label="Fit photo to view"
 					onClick={handleZoomReset}
-					className="min-h-10 rounded-md px-2 text-xs font-medium text-neutral-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+					className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 text-xs font-medium text-neutral-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
 				>
-					{Math.round(zoom * 100)}%
+					Fit
 				</button>
 				<button
 					type="button"
 					aria-label="Zoom in"
 					disabled={zoom >= ZOOM_MAX}
 					onClick={handleZoomIn}
-					className="inline-flex size-10 items-center justify-center rounded-md text-neutral-dark hover:bg-surface-muted disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+					className="inline-flex size-11 items-center justify-center rounded-md text-neutral-dark hover:bg-surface-muted disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
 				>
 					<Plus aria-hidden="true" className="size-4" />
 				</button>

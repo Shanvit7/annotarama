@@ -54,6 +54,10 @@ test("mobile scan avoids UI-thread pixel readback under CPU throttling", async (
 	await expect(
 		page.getByText("Looks good — take the photo now."),
 	).toBeVisible();
+	await expect(page.getByLabel("Live camera preview")).toHaveCSS(
+		"object-fit",
+		"contain",
+	);
 	expect(workers.some((url) => url.includes("photo-quality.worker"))).toBe(
 		true,
 	);
@@ -178,6 +182,37 @@ test("denied camera permission explains how to recover and retrying works", asyn
 	await expect(
 		page.getByRole("button", { name: "Capture photo" }),
 	).toBeVisible();
+});
+
+test("an interrupted camera discards an in-flight native capture", async ({
+	page,
+}) => {
+	await installSyntheticCamera(page, true);
+	await page.goto("/capture");
+	await page.getByRole("button", { name: "Start camera" }).click();
+	await page.evaluate(() => {
+		if (window.cameraFixtureState) {
+			window.cameraFixtureState.holdNativePhoto = true;
+		}
+	});
+	await page.getByRole("button", { name: "Capture photo" }).click();
+	await expect
+		.poll(() =>
+			page.evaluate(() => window.cameraFixtureState?.nativeCaptureStarted),
+		)
+		.toBe(true);
+	await page.evaluate(() => {
+		const video = document.querySelector("video");
+		const stream = video?.srcObject;
+		if (!(stream instanceof MediaStream)) throw new Error("Camera not running");
+		stream.getVideoTracks()[0]?.dispatchEvent(new Event("ended"));
+	});
+	await expect(page.getByRole("alert").first()).toHaveText(
+		"The camera was interrupted. Start it again to continue.",
+	);
+	await page.evaluate(() => window.cameraFixtureState?.releaseNativePhoto?.());
+	await expect(page.getByAltText("Captured scene")).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
 test("Safari capture avoids its native still-photo blob", async ({ page }) => {
@@ -404,15 +439,13 @@ test("capture, label annotation, and restore after refresh", async ({
 	).toBeVisible();
 
 	await expect(
-		page.getByText(
-			"Pinch out/in to zoom · Draw: drag empty space · Move: drag an existing box · Resize: tap a box, then drag a handle",
-			{ exact: true },
-		),
+		page.getByText("Drag to draw · Tap a box to edit", { exact: true }),
 	).toBeVisible();
 	await expect(
-		page.getByText("Click a box to move or resize · Drag empty space to draw", {
-			exact: true,
-		}),
+		page.getByText(
+			"Zoom in, then scroll to pan · Click a box to move or resize · Drag empty space to draw",
+			{ exact: true },
+		),
 	).toBeHidden();
 	await expect(photo).toBeVisible();
 	await expect(
@@ -429,25 +462,23 @@ test("capture, label annotation, and restore after refresh", async ({
 	await expect
 		.poll(async () => (await canvasRegion.boundingBox())?.height ?? 0)
 		.toBeGreaterThan(expandedCanvas.height);
-	await expect(page.getByRole("button", { name: "Zoom in" })).toBeHidden();
-	await expect(page.getByRole("button", { name: "Zoom out" })).toBeHidden();
+	await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Zoom out" })).toBeVisible();
 	await expect(
 		page.getByRole("button", { name: "Fit photo to view" }),
-	).toBeHidden();
+	).toBeVisible();
 	await expect(
 		page.getByRole("slider", { name: "Photo and annotation split" }),
 	).toHaveCount(0);
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await expect(
-		page.getByText("Click a box to move or resize · Drag empty space to draw", {
-			exact: true,
-		}),
-	).toBeVisible();
-	await expect(
 		page.getByText(
-			"Pinch out/in to zoom · Draw: drag empty space · Move: drag an existing box · Resize: tap a box, then drag a handle",
+			"Zoom in, then scroll to pan · Click a box to move or resize · Drag empty space to draw",
 			{ exact: true },
 		),
+	).toBeVisible();
+	await expect(
+		page.getByText("Drag to draw · Tap a box to edit", { exact: true }),
 	).toBeHidden();
 	await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
 
@@ -657,6 +688,57 @@ test("touch draws and moves an annotation on the photo", async ({ page }) => {
 		}),
 	).toHaveCount(1);
 	await cdp.detach();
+});
+
+test("torch remains unknown when browser omits its actual setting", async ({
+	page,
+}) => {
+	await installSyntheticCamera(page, false, true, false, false, false, true);
+	await page.goto("/capture");
+	await page.getByRole("button", { name: "Start camera" }).click();
+
+	const torch = page.getByRole("button", {
+		name: "Request torch on (state unknown)",
+	});
+	await expect(torch).toHaveAttribute("aria-pressed", "mixed");
+	await torch.click();
+	await expect(
+		page.getByText(
+			"Torch state unavailable. You can request on or off, or stop the camera.",
+		),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Request torch off (state unknown)" }),
+	).toHaveAttribute("aria-pressed", "mixed");
+	expect(await page.evaluate(() => window.cameraFixtureState?.torch)).toBe(
+		true,
+	);
+});
+
+test("torch reports a confirmed state when the device ignores a request", async ({
+	page,
+}) => {
+	await installSyntheticCamera(
+		page,
+		false,
+		true,
+		false,
+		false,
+		false,
+		false,
+		true,
+	);
+	await page.goto("/capture");
+	await page.getByRole("button", { name: "Start camera" }).click();
+	await page
+		.getByRole("button", { name: "Turn torch on", exact: true })
+		.click();
+	await expect(
+		page.getByRole("button", { name: "Turn torch on", exact: true }),
+	).toHaveAttribute("aria-pressed", "false");
+	await expect(page.locator("#camera-control-message")).toContainText(
+		"camera reports the torch is still off",
+	);
 });
 
 test("torch acknowledges immediately but reports only confirmed hardware state", async ({
