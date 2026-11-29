@@ -40,6 +40,7 @@ Deploy: enable **Settings → Pages → GitHub Actions**. Each push to `main` bu
 - Tailwind CSS 4, visual system in [`DESIGN.md`](DESIGN.md)
 - TypeScript, Biome, Playwright
 - `@annotorious/react` (rectangle editing), Dexie/IndexedDB (storage)
+- Architecture: pages under `src/routes/` compose atomic-design components from `src/components/`. Camera plumbing lives in `src/lib/camera/` (`camera-types`, `camera-state`, `camera-errors`, `camera-stream`, `capture-photo`, `camera-torch`); `useCamera` holds only React state and orchestration.
 
 ### Quality gates and testing
 
@@ -64,6 +65,21 @@ Deploy: enable **Settings → Pages → GitHub Actions**. Each push to `main` bu
 - **Capture (`/capture`)** puts the live view first, with real-time quality cues and supported camera controls. Review the actual photo, resolution, and quality; retake or move straight to annotation.
 - **Annotate (`/annotate`)** keeps the photo central: draw, adjust, and label numbered boxes, with the annotation list and photo details beside it or below. Edits save automatically and return after refresh.
 - **Responsive by design:** the camera fills the mobile view; captured photos remain whole and uncropped while the editing layout reshapes around them.
+
+## Demo
+
+- Hosted: <https://shanvit7.github.io/annotarama/> (open `/capture`; camera needs HTTPS or `localhost`, both satisfied).
+- Local: `pnpm dev`, then `/capture`.
+
+## Technical notes
+
+Deliverable summaries; each links to the full note with the reasoning and rejected alternatives.
+
+- **Capture strategy** — [`docs/notes/image-capture.md`](docs/notes/image-capture.md), [`docs/decisions/capture-encoding.md`](docs/decisions/capture-encoding.md): native `ImageCapture.takePhoto()` at the advertised maximum width/height pair, one attempt then the camera default, canvas fallback, and the documented iOS Safari path.
+- **Quality assessment** — [`docs/notes/quality-assessment.md`](docs/notes/quality-assessment.md), [`docs/decisions/live-camera-quality.md`](docs/decisions/live-camera-quality.md): live worker-backed sampling, sharpness/lighting/motion metrics, threshold values, and the evidence rule that requires sustained motion instead of one noisy frame.
+- **Annotation approach** — [`docs/notes/annotation.md`](docs/notes/annotation.md), [`docs/decisions/annotation-editor.md`](docs/decisions/annotation-editor.md): Annotorious rectangles, normalized coordinates for resize alignment, draft persistence and save ordering.
+- **Testing** — [`docs/notes/testing.md`](docs/notes/testing.md): what each suite covers, the commands, and what the suites explicitly do not establish.
+- **Browser research** — [`docs/research/`](docs/research): still-resolution limits, iOS behaviour, and INP/main-thread findings behind the trade-offs above.
 
 ## Known limitations
 

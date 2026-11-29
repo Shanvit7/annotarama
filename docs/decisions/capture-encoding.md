@@ -80,7 +80,7 @@ desktop multiples as phone expectations.
   `OffscreenCanvas` and calls `convertToBlob`.
 - `src/lib/worker/index.ts` — re-exports `encodePhoto`, so callers import
   `@/lib/worker` and never see the thread handling.
-- `src/hooks/use-camera.ts` — calls `encodePhoto` instead of `canvas.toBlob`.
+- `src/lib/camera/capture-photo.ts` — `encodeFrameToJpeg` calls `encodePhoto` instead of `canvas.toBlob`.
 
 Protocol between page and worker: post `{ ...payload, id }`, receive
 `{ id, result }` or `{ id, error }`.
