@@ -8,6 +8,7 @@ import { CapturedPhotoSummary } from "@/components/organisms/camera-live-quality
 import { ImageAnnotationEditor } from "@/components/organisms/image-annotation-editor";
 import { hasAnnotationText } from "@/lib/annotations/text";
 import { TOAST_DURATION_MS } from "@/lib/constants";
+import { formatFileSize } from "@/lib/format-file-size";
 import { logger } from "@/lib/logger";
 import {
 	deletePhotoDraft,
@@ -17,14 +18,6 @@ import {
 	type PhotoDraftStatus,
 } from "@/lib/photo-drafts";
 import { seoHead } from "@/lib/seo";
-
-const formatFileSize = (bytes: number) => {
-	if (bytes < 1_000) return `${bytes} B`;
-	const isMegabytes = bytes >= 1_000_000;
-	const unitSize = isMegabytes ? 1_000_000 : 1_000;
-	const unit = isMegabytes ? "MB" : "KB";
-	return `${(bytes / unitSize).toFixed(1)} ${unit}`;
-};
 
 const AnnotatePage = () => {
 	const navigate = useNavigate();

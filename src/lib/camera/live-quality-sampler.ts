@@ -55,7 +55,7 @@ export const startLiveQuality = (
 		onQuality(next);
 	};
 	const reset = (unavailable = false) => {
-		filter = createQualityFilter();
+		filter = createQualityFilter(NATIVE_FOCUS_THRESHOLDS);
 		hasPrevious = false;
 		lastSample = 0;
 		publish({ ...unknownQuality, unavailable });
@@ -66,7 +66,7 @@ export const startLiveQuality = (
 		frameId = null;
 		timer = null;
 	};
-	const sample = (now: number) => {
+	const sample = (now: number, freshVideoFrame = false) => {
 		if (lastSample && now - lastSample < 200) return;
 		const stream = video.srcObject;
 		const track =
@@ -97,7 +97,7 @@ export const startLiveQuality = (
 			width = video.videoWidth;
 			height = video.videoHeight;
 		}
-		if (video.currentTime === lastMediaTime) return;
+		if (!freshVideoFrame && video.currentTime === lastMediaTime) return;
 		const gap = now - lastSample;
 		if (lastSample && gap > 400) reset();
 		try {
@@ -180,7 +180,7 @@ export const startLiveQuality = (
 	const tick: VideoFrameRequestCallback = (now) => {
 		frameId = null;
 		if (stopped || document.hidden) return;
-		sample(now);
+		sample(now, true);
 		frameId = video.requestVideoFrameCallback(tick);
 	};
 	const poll = () => {

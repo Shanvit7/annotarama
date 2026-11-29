@@ -386,7 +386,7 @@ const fixture = (t, nativeFrames = true) => {
 	let nextId = 0;
 	const frames = new Map();
 	const timers = new Map();
-	const pixels = new Uint8ClampedArray(4 * 4 * 4).fill(120);
+	let pixels = new Uint8ClampedArray(4 * 4 * 4).fill(120);
 	document.createElement = () => ({
 		width: 300,
 		height: 150,
@@ -447,9 +447,9 @@ const fixture = (t, nativeFrames = true) => {
 			else delete globalThis[key];
 		}
 	});
-	const frame = (delay = 200) => {
+	const frame = (delay = 200, advanceMediaTime = true) => {
 		now += delay;
-		video.currentTime += delay / 1000;
+		if (advanceMediaTime) video.currentTime += delay / 1000;
 		for (const [id, callback] of [...frames]) {
 			frames.delete(id);
 			callback(now, {});
@@ -472,6 +472,9 @@ const fixture = (t, nativeFrames = true) => {
 		frame,
 		stop,
 		draws: () => draws,
+		setPixels: (value) => {
+			pixels = value;
+		},
 		latest: () => updates.at(-1),
 		fail: (value) => {
 			failed = value;
@@ -515,6 +518,33 @@ test("sampler waits for intrinsic current data and throttles native frames", (t)
 		count,
 		"unchanged statuses do not rerender React",
 	);
+});
+
+test("live-frame callbacks settle quality when Android media time stays constant", (t) => {
+	const f = fixture(t);
+	for (let index = 0; index < 4; index++) f.frame(200, false);
+
+	assert.equal(f.latest().unavailable, false);
+	assert.equal(f.latest().stability, "good");
+});
+
+test("source resets keep native-pixel focus thresholds", (t) => {
+	const f = fixture(t);
+	const pixels = new Uint8ClampedArray(4 * 4 * 4);
+	for (let y = 0; y < 4; y++) {
+		for (let x = 0; x < 4; x++) {
+			const offset = (y * 4 + x) * 4;
+			const value = x < 2 ? 100 : 125;
+			pixels[offset] = value;
+			pixels[offset + 1] = value;
+			pixels[offset + 2] = value;
+			pixels[offset + 3] = 255;
+		}
+	}
+	f.setPixels(pixels);
+	for (let index = 0; index < 4; index++) f.frame();
+
+	assert.equal(f.latest().focus, "warning");
 });
 
 test("stream, dimensions, orientation and long gaps reset temporal history", (t) => {

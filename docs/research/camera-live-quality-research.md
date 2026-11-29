@@ -43,4 +43,10 @@ User clarified that quality cues include resolution/pixelation **and** blur/focu
 - Browser search found no open-source, general-purpose React package with ready-made live blur/focus/exposure cues. `react-record-webcam` quality presets are resolution/bitrate only; `react-webcam` `screenshotQuality` is JPEG encoding quality only.
 - Closest browser SDK: SmartCapture Web SDK documents `FixGlare`/`FixBlur` states and live ID-document feedback, but is a licensed, password-protected custom-element SDK for identity/face capture with service processing; not a fit for Annotarama's general manufacturing images.
 - Genius Scan SDK Web offers document edge/framing guidance and on-device processing. Its blur-detection availability list excludes Web (it does include React Native), so it does not meet this React web app's blur requirement.
-- No package was added. Recommended baseline: sample downscaled frames locally with Canvas (or OpenCV.js if justified) for blur/exposure cues. These metrics still need thresholds and representative-image validation; keep cues advisory, not capture-blocking.
+- No package was added. Initial recommendation: sample downscaled frames locally with Canvas (or OpenCV.js if justified) for blur/exposure cues. These metrics still need thresholds and representative-image validation; keep cues advisory, not capture-blocking.
+
+## Implementation update (2026-11-29)
+
+- Live sharpness uses an unscaled center crop up to 512 × 512 video-stream pixels; lighting and motion use the full frame downscaled to a 320 px longest side. This supersedes the initial suggestion to derive sharpness only from a downscaled frame, which can hide softness.
+- Live and saved-photo sharpness use the same 800 / 250 Laplacian-variance thresholds. They remain heuristic and uncalibrated; video and still sources can differ in resolution and processing.
+- `requestVideoFrameCallback` counts as a fresh frame even when `video.currentTime` stays unchanged; the timer fallback still checks media-time advancement. Unit tests cover threshold retention after source reset and stationary media time; E2E simulates this on rear and front cameras. Physical Android validation remains outstanding.

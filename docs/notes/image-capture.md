@@ -18,6 +18,12 @@ What the browser gives us: `ImageCapture.getPhotoCapabilities()` reports `imageW
 
 We request `imageWidth.max` × `imageHeight.max` once. Those independent maxima may not form a valid pair; if rejected, default `takePhoto()` lets the camera choose its native mode. Do not try guessed 4:3, 16:9, or half-size pairs: an accepted guessed ratio can crop sensor content. The returned photo is decoded with EXIF orientation applied, and its actual dimensions are stored and shown.
 
+### Why favor native still capture
+
+This is the best effort toward the objective: the highest practical image resolution supported by the device and browser. A native still can exceed the negotiated video-stream resolution, and we keep the camera's returned JPEG without resizing or re-encoding it. The browser does not expose a complete list of valid still modes, so we cannot promise the sensor's theoretical maximum; we report the actual dimensions returned.
+
+Capturing the live preview instead would preserve its exact frame but cap resolution at the negotiated video stream. We favor native still resolution over exact preview matching. On narrow layouts, the live `<video>` uses `object-fit: cover` and may visually crop edges to fill the viewfinder; desktop uses `object-fit: contain`. This CSS crop is display-only: captured-photo review uses `object-fit: contain` and shows the full decoded photo. Native stills can independently use a different aspect ratio or field of view, so the actual photo may include more or less scene than the preview. Users can inspect the still before continuing to annotation.
+
 ## File size
 
 At the same resolution our photo can be larger than the phone's own camera app produced: for example 7.5 MB here against 4.7 MB from the stock camera at the same pose and size.
@@ -32,15 +38,14 @@ Our quality thresholds do not punish this: resolution and byte-size checks only 
 
 ## Trade-offs
 
-- Nothing here renegotiates the running video track. Renegotiation was the suspected cause of the earlier front-camera stall, so the ladder only touches the still-photo request; the preview never restarts, and no jank is added to the tap.
-- A rejected maximum pair costs one extra camera round trip before the camera's default still mode.
+- Nothing here renegotiates the running video track. Renegotiation was the suspected cause of the earlier front-camera stall, so the still-photo request does not restart the preview. A rejected maximum pair adds one camera round trip; native capture latency still depends on the device.
 - Browsers without a usable `ImageCapture.takePhoto()` cannot be pushed past the preview resolution they negotiated. The 3840 × 2160 ideal in step 1 is only a preference there, so we do not claim device maximum on that path.
 - iOS Safari is the main such browser: its `ImageCapture` blob path fails, so photos there stay at the preview resolution.
 - Keeping the camera's original JPEG means no quality loss and no main-thread encode, at the cost of larger files and no control over compression quality.
 
 ## Fallback
 
-If `ImageCapture` is missing, or the still-photo path fails, we draw the current preview frame onto a canvas and encode that instead. It works in more browsers but can be lower resolution than a still photo.
+If `ImageCapture` is missing, or the still-photo path fails, we draw the current preview frame onto a canvas and encode that instead. It works in more browsers but can be lower resolution than a still photo. Safari waits about one second after priming video-to-canvas before drawing; WebKit can otherwise return a stale or blank canvas image.
 
 If the browser blocks canvas reading or encoding, the user sees an error message and stays on the live preview.
 

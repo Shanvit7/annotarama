@@ -1,14 +1,24 @@
 import { expect, test } from "@playwright/test";
 import { installSyntheticCamera } from "./camera-fixture";
 
-test("front-camera quality settles without preview renegotiation", async ({
+test("front and rear quality settle when Android media time is stationary", async ({
 	page,
 }) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(HTMLVideoElement.prototype, "currentTime", {
+			configurable: true,
+			get: () => 0,
+			set: () => {},
+		});
+	});
 	await installSyntheticCamera(page);
 	await page.goto("/capture");
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await expect(
 		page.getByRole("button", { name: "Switch camera" }),
+	).toBeVisible();
+	await expect(
+		page.getByText("Looks good — take the photo now."),
 	).toBeVisible();
 	await page.getByRole("button", { name: "Switch camera" }).click();
 	await expect(
