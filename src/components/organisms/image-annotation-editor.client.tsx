@@ -36,6 +36,7 @@ import { CollapsiblePanel } from "@/components/molecules/collapsible-panel";
 import { PhotoZoomControls } from "@/components/molecules/photo-zoom-controls";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { adjustRectangleForKey } from "@/lib/annotation-keyboard";
+import { hasAnnotationText } from "@/lib/annotation-text";
 import { logger } from "@/lib/logger";
 import {
 	PHOTO_DRAFT_STATUS,
@@ -539,6 +540,20 @@ const AnnotationDraftSync = ({
 	useEffect(() => {
 		if (!annotator) return;
 		annotator.setAnnotations(initialAnnotations, true);
+		let hasText = hasAnnotationText(annotator.getAnnotations());
+		const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+			if (!hasText) return;
+			event.preventDefault();
+			event.returnValue = "";
+		};
+		const updateBeforeUnloadGuard = () => {
+			const nextHasText = hasAnnotationText(annotator.getAnnotations());
+			if (nextHasText === hasText) return;
+			hasText = nextHasText;
+			if (hasText) window.addEventListener("beforeunload", handleBeforeUnload);
+			else window.removeEventListener("beforeunload", handleBeforeUnload);
+		};
+		if (hasText) window.addEventListener("beforeunload", handleBeforeUnload);
 
 		const save = () => {
 			if (timer.current) clearTimeout(timer.current);
@@ -551,6 +566,7 @@ const AnnotationDraftSync = ({
 				});
 		};
 		const scheduleSave = () => {
+			updateBeforeUnloadGuard();
 			if (timer.current) clearTimeout(timer.current);
 			setDraftStatus(PHOTO_DRAFT_STATUS.saving);
 			timer.current = setTimeout(save, 250);
@@ -567,6 +583,7 @@ const AnnotationDraftSync = ({
 			annotator.off("updateAnnotation", scheduleSave);
 			annotator.off("deleteAnnotation", scheduleSave);
 			window.removeEventListener("pagehide", save);
+			window.removeEventListener("beforeunload", handleBeforeUnload);
 		};
 	}, [annotator, draftId, initialAnnotations, setDraftStatus]);
 

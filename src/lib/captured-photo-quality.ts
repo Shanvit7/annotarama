@@ -5,13 +5,14 @@ import {
 	rgbaToGray,
 	unknownCapturedPhotoQuality,
 } from "@/lib/image-quality";
+import { logger } from "@/lib/logger";
 
-export const assessCapturedPhoto = async (
+const assessOnMainThread = async (
 	photo: Blob,
+	bitmap: ImageBitmap | null = null,
 ): Promise<typeof unknownCapturedPhotoQuality> => {
-	let bitmap: ImageBitmap | null = null;
 	try {
-		bitmap = await createImageBitmap(photo, {
+		bitmap ??= await createImageBitmap(photo, {
 			imageOrientation: "from-image",
 		});
 		const size = analysisSize(bitmap.width, bitmap.height);
@@ -34,5 +35,22 @@ export const assessCapturedPhoto = async (
 		return unknownCapturedPhotoQuality;
 	} finally {
 		bitmap?.close();
+	}
+};
+
+export const assessCapturedPhoto = async (
+	photo: Blob,
+	bitmap: ImageBitmap | null = null,
+): Promise<typeof unknownCapturedPhotoQuality> => {
+	if (typeof OffscreenCanvas === "undefined" || typeof Worker === "undefined")
+		return await assessOnMainThread(photo, bitmap);
+
+	try {
+		const { assessPhotoInWorker } = await import("@/lib/worker/photo-quality");
+		return await assessPhotoInWorker(photo, bitmap);
+	} catch (workerError) {
+		logger.warn("Saved-photo analysis worker unavailable", workerError);
+		bitmap?.close();
+		return await assessOnMainThread(photo);
 	}
 };

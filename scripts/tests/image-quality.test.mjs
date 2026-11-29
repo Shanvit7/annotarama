@@ -316,12 +316,12 @@ const fixture = (t, nativeFrames = true) => {
 		}),
 	});
 	class Stream {
-		track = {
+		track = Object.assign(new EventTarget(), {
 			id: "camera-one",
 			muted: false,
 			readyState: "live",
 			stop: () => assert.fail("quality must not stop tracks"),
-		};
+		});
 		getVideoTracks = () => [this.track];
 	}
 	replace("document", document);
