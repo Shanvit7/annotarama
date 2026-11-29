@@ -7,12 +7,12 @@ import {
 	classifyQuality,
 	combineCapturedMetrics,
 	createQualityFilter,
-	meanAbsoluteDifference,
 	NATIVE_FOCUS_THRESHOLDS,
 	nativeCropRect,
 	overallStatus,
 	qualitySuggestion,
 	rgbaToGray,
+	sceneMotion,
 	unknownChecks,
 } from "@/lib/camera/quality.ts";
 
@@ -189,6 +189,20 @@ test("exposure comes from the whole frame while sharpness stays native", () => {
 	assert.equal(verdict.focus, "good");
 });
 
+test("object silhouette is not labeled possibly blurry for lacking text-like texture", () => {
+	const size = 512;
+	const object = new Uint8Array(size * size).fill(150);
+	for (let y = 90; y < 422; y++) {
+		for (let x = 100; x < 412; x++) object[y * size + x] = 80;
+	}
+	const metrics = analyzeGray(object, size, size);
+	assert.ok(metrics.laplacianVariance > 25);
+	assert.equal(
+		classifyQuality(metrics, null, NATIVE_FOCUS_THRESHOLDS).focus,
+		"warning",
+	);
+});
+
 test("still photos are judged on native pixels, not a downscaled frame", () => {
 	const width = 4000;
 	const height = 3000;
@@ -254,16 +268,63 @@ test("synthetic edge has greater Laplacian variance than a blurred edge", () => 
 	);
 });
 
-test("MAD: first frame, mismatch, empty, identical, changed", () => {
-	const frame = new Uint8Array([0, 20, 40]);
-	assert.equal(meanAbsoluteDifference(frame, null), null);
-	assert.equal(meanAbsoluteDifference(frame, new Uint8Array(2)), null);
+test("scene motion rejects missing/invalid history and ignores exposure and noise", () => {
+	const width = 32;
+	const frame = Uint8Array.from({ length: width * 24 }, (_, i) =>
+		Math.floor((i % width) / 8) % 2 ? 80 : 160,
+	);
+	assert.equal(sceneMotion(frame, null, width, 200), null);
+	assert.equal(sceneMotion(frame, new Uint8Array(2), width, 200), null);
 	assert.equal(
-		meanAbsoluteDifference(new Uint8Array(), new Uint8Array()),
+		sceneMotion(new Uint8Array(), new Uint8Array(), width, 200),
 		null,
 	);
-	assert.equal(meanAbsoluteDifference(frame, frame.slice()), 0);
-	assert.equal(meanAbsoluteDifference(frame, new Uint8Array([10, 30, 50])), 10);
+	for (const invalid of [0, -1, 1.5, 7, NaN])
+		assert.equal(sceneMotion(frame, frame, invalid, 200), null);
+	assert.equal(sceneMotion(frame, frame.slice(), width, 200), 0);
+	const exposureNoise = frame.map((value, i) => value + 18 + (i % 2 ? 6 : -6));
+	assert.equal(sceneMotion(exposureNoise, frame, width, 200), 0);
+	const moved = Uint8Array.from(frame, (_, i) => frame[(i + 8) % frame.length]);
+	const quickMotion = sceneMotion(moved, frame, width, 200);
+	assert.equal(classify({}, quickMotion).stability, "poor");
+	assert.equal(sceneMotion(moved, frame, width, 1_000), quickMotion / 5);
+	assert.equal(sceneMotion(moved, frame, width, 0), null);
+	// Non-multiple block dimensions still account for every pixel.
+	assert.equal(
+		sceneMotion(
+			new Uint8Array(35).fill(138),
+			new Uint8Array(35).fill(120),
+			5,
+			200,
+		),
+		0,
+	);
+});
+
+test("high movement recovers after holding still through exposure/noise changes", () => {
+	const filter = createQualityFilter();
+	const width = 32;
+	let previous = Uint8Array.from({ length: width * 24 }, (_, i) =>
+		Math.floor((i % width) / 8) % 2 ? 80 : 160,
+	);
+	const moved = Uint8Array.from(
+		previous,
+		(_, i) => previous[(i + 8) % previous.length],
+	);
+	assert.equal(
+		filter(balanced, sceneMotion(moved, previous, width, 200)).stability,
+		"poor",
+	);
+	previous = moved;
+	let result;
+	for (let i = 0; i < 16; i++) {
+		const next = moved.map(
+			(value, j) => value + (i % 2 ? 18 : 0) + (j % 2 ? 6 : -6),
+		);
+		result = filter(balanced, sceneMotion(next, previous, width, 200));
+		previous = next;
+	}
+	assert.equal(result.stability, "good");
 });
 
 test("focus, lighting and stability threshold boundaries", () => {
@@ -329,7 +390,7 @@ test("lighting direction, worst severity, overall ordering and guidance priority
 	);
 	assert.match(
 		qualitySuggestion({ ...mixed, stability: "poor" }, false, false),
-		/steady/,
+		/scene movement/,
 	);
 	assert.match(
 		qualitySuggestion({ ...mixed, stability: "warning" }, false, false),
@@ -370,7 +431,7 @@ test("EMA and three consecutive candidates; unknown motion resets immediately", 
 test("initial warning/poor oscillation never strands valid samples in loading", () => {
 	const filter = createQualityFilter(NATIVE_FOCUS_THRESHOLDS);
 	assert.equal(
-		filter({ ...balanced, laplacianVariance: 249 }, null).focus,
+		filter({ ...balanced, laplacianVariance: 24 }, null).focus,
 		"poor",
 	);
 	for (let i = 0; i < 40; i++) {
@@ -557,7 +618,37 @@ test("slow mobile frames settle instead of resetting into loading", (t) => {
 	assert.equal(f.latest().unavailable, false);
 });
 
-test("source resets keep native-pixel focus thresholds", (t) => {
+test("sampler stability recovers from movement despite ongoing exposure changes", (t) => {
+	const f = fixture(t);
+	const width = 16;
+	f.video.videoWidth = width;
+	f.video.videoHeight = width;
+	const pixels = (shift, exposure) => {
+		const rgba = new Uint8ClampedArray(width * width * 4);
+		for (let y = 0; y < width; y++) {
+			for (let x = 0; x < width; x++) {
+				const value =
+					((x + shift) % width < 8 ? 80 : 160) + exposure + (x % 2 ? 6 : -6);
+				const offset = (y * width + x) * 4;
+				rgba.set([value, value, value, 255], offset);
+			}
+		}
+		return rgba;
+	};
+	f.setPixels(pixels(0, 0));
+	f.frame();
+	f.setPixels(pixels(8, 0));
+	f.frame();
+	assert.equal(f.latest().stability, "poor");
+	for (let i = 0; i < 16; i++) {
+		f.setPixels(pixels(8, i % 2 ? 18 : 0));
+		f.frame(1_000);
+	}
+	assert.equal(f.latest().stability, "good");
+	assert.equal(f.latest().unavailable, false);
+});
+
+test("source resets keep object-photo focus thresholds", (t) => {
 	const f = fixture(t);
 	const pixels = new Uint8ClampedArray(4 * 4 * 4);
 	for (let y = 0; y < 4; y++) {
@@ -573,7 +664,7 @@ test("source resets keep native-pixel focus thresholds", (t) => {
 	f.setPixels(pixels);
 	for (let index = 0; index < 4; index++) f.frame();
 
-	assert.equal(f.latest().focus, "warning");
+	assert.equal(f.latest().focus, "good");
 });
 
 test("stream, dimensions, orientation and long gaps reset temporal history", (t) => {
