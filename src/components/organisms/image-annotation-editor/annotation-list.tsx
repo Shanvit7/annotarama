@@ -117,7 +117,7 @@ export const AnnotationList = ({
 			>
 				<p
 					aria-live="polite"
-					className={`m-0 px-4 pb-3 text-tiny ${draftStatusPresentation[draftStatus].className}`}
+					className={`m-0 px-4 pb-3 text-sm leading-5 ${draftStatusPresentation[draftStatus].className}`}
 				>
 					{draftStatusPresentation[draftStatus].message}
 				</p>
@@ -130,7 +130,7 @@ export const AnnotationList = ({
 						<p className="m-0 text-sm font-medium text-secondary">
 							No annotations yet
 						</p>
-						<p className="m-0 max-w-52 text-xs leading-5 text-neutral-dark">
+						<p className="m-0 max-w-52 text-sm leading-5 text-neutral-dark">
 							Drag on the photo to draw a box, then add a label.
 						</p>
 					</div>

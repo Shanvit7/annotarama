@@ -25,10 +25,17 @@ export const AnnotationDraftSync = ({
 		if (!annotator) return;
 		annotator.setAnnotations(initialAnnotations, true);
 		let hasText = hasAnnotationText(annotator.getAnnotations());
+		let isReloading = false;
 		const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-			if (!hasText) return;
+			if (!hasText || isReloading) return;
 			event.preventDefault();
 			event.returnValue = "";
+		};
+		const handleReloadShortcut = (event: KeyboardEvent) => {
+			const isReloadKey =
+				event.key === "F5" ||
+				((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "r");
+			if (isReloadKey) isReloading = true;
 		};
 		const updateBeforeUnloadGuard = () => {
 			const nextHasText = hasAnnotationText(annotator.getAnnotations());
@@ -38,6 +45,7 @@ export const AnnotationDraftSync = ({
 			else window.removeEventListener("beforeunload", handleBeforeUnload);
 		};
 		if (hasText) window.addEventListener("beforeunload", handleBeforeUnload);
+		window.addEventListener("keydown", handleReloadShortcut);
 
 		const save = () => {
 			if (timer.current) clearTimeout(timer.current);
@@ -68,6 +76,7 @@ export const AnnotationDraftSync = ({
 			annotator.off("deleteAnnotation", scheduleSave);
 			window.removeEventListener("pagehide", save);
 			window.removeEventListener("beforeunload", handleBeforeUnload);
+			window.removeEventListener("keydown", handleReloadShortcut);
 		};
 	}, [annotator, draftId, initialAnnotations, setDraftStatus]);
 

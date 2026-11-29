@@ -58,7 +58,7 @@ const ImageAnnotationEditor = ({
 					className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] bg-surface-muted"
 				>
 					<div className="flex min-h-11 items-center justify-end border-b border-border/60 bg-surface px-3 py-2 sm:px-4">
-						<p className="m-0 min-w-0 flex-1 whitespace-normal text-left text-xs leading-4 text-neutral-dark lg:text-right">
+						<p className="m-0 min-w-0 flex-1 whitespace-normal text-left text-sm leading-5 text-neutral-dark lg:text-right">
 							<span className="inline lg:hidden">
 								<span className="font-medium text-primary">Pinch</span> out/in
 								to zoom · <span className="font-medium text-primary">Draw</span>
@@ -119,11 +119,11 @@ const ImageAnnotationEditor = ({
 				</section>
 				<aside
 					aria-label="Photo inspector"
-					className="flex max-h-[50dvh] min-h-0 min-w-0 flex-col overflow-hidden border-t border-border/60 bg-surface text-left lg:max-h-none lg:border-l lg:border-t-0 [@media(max-height:34rem)_and_(min-width:40rem)]:max-h-none [@media(max-height:34rem)_and_(min-width:40rem)]:border-l [@media(max-height:34rem)_and_(min-width:40rem)]:border-t-0 [@media(max-height:34rem)_and_(min-width:40rem)]:overflow-y-auto"
+					className="flex max-h-[50dvh] min-h-0 min-w-0 flex-col overflow-y-auto border-t border-border/60 bg-surface text-left lg:max-h-none lg:overflow-hidden lg:border-l lg:border-t-0 [@media(max-height:34rem)_and_(min-width:40rem)]:max-h-none [@media(max-height:34rem)_and_(min-width:40rem)]:border-l [@media(max-height:34rem)_and_(min-width:40rem)]:border-t-0 [@media(max-height:34rem)_and_(min-width:40rem)]:overflow-y-auto"
 				>
 					<div
 						id="photo-inspector-content"
-						className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-1 [@media(max-height:34rem)_and_(min-width:40rem)]:flex-none [@media(max-height:34rem)_and_(min-width:40rem)]:overflow-visible"
+						className="flex min-h-0 flex-none flex-col overflow-visible lg:flex-1 lg:overflow-hidden [@media(max-height:34rem)_and_(min-width:40rem)]:flex-none [@media(max-height:34rem)_and_(min-width:40rem)]:overflow-visible"
 					>
 						<div className="order-2 shrink-0 border-b border-border/60 lg:order-1 [@media(max-height:34rem)_and_(min-width:40rem)]:order-1">
 							<CollapsiblePanel

@@ -131,16 +131,8 @@ body {
 
 @layer base {
 	:focus-visible {
-		outline: none !important;
-		box-shadow: none !important;
-	}
-
-	:is(button, a, summary, [role="button"], input, textarea, select):focus-visible {
-		background-color: color-mix(
-			in srgb,
-			var(--color-primary) 10%,
-			transparent
-		);
+		outline: 0.125rem solid var(--color-primary);
+		outline-offset: 0.125rem;
 	}
 
 	:is(input, textarea, select):focus-visible {

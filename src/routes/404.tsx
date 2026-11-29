@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { RouteNotFoundPage } from "@/components/organisms/route-state-page";
+import { RouteNotFoundPage } from "@/components/pages/not-found-page";
 import { seoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/404")({

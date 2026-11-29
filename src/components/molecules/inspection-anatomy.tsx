@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { inspectionPart } from "@/components/inspection-part";
+import { inspectionPart } from "@/components/molecules/inspection-part";
 
 export const InspectionAnatomy = () => {
 	const id = useId();
@@ -20,7 +20,7 @@ export const InspectionAnatomy = () => {
 		<figure
 			className="-mx-4 m-0 mt-4 min-w-0 w-[calc(100%+2rem)] max-w-none rounded-small px-4 md:mx-auto md:mt-0 md:w-full md:max-w-5xl md:px-0 xl:mx-0 xl:max-w-none xl:justify-self-end"
 			role="img"
-			aria-label="An illustrative AI suggestion flags rim damage that may affect bearing fit and recommends replacing the housing and checking its mating surface."
+			aria-label="An illustrative annotation flags rim damage that may affect bearing fit and recommends replacing the housing and checking its mating surface."
 		>
 			<svg
 				className="block h-auto w-full"
@@ -177,7 +177,7 @@ export const InspectionAnatomy = () => {
 								fontSize="17"
 								fontWeight="700"
 							>
-								AI SUGGESTION
+								ANNOTATION
 							</text>
 							<text
 								x="346"
@@ -223,7 +223,7 @@ export const InspectionAnatomy = () => {
 								fontSize="24"
 								fontWeight="700"
 							>
-								AI SUGGESTION
+								ANNOTATION
 							</text>
 							<text
 								x="368"

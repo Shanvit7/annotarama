@@ -115,13 +115,13 @@ export const AnnotationLabelForm = ({
 				aria-describedby={showError ? errorId : undefined}
 				onChange={handleLabelChange}
 				onKeyDown={handleLabelKeyDown}
-				className="block w-full resize-none border-0 bg-transparent px-3 py-1 text-base leading-6 text-ink caret-primary placeholder:text-neutral-dark focus-visible:outline-none focus-visible:ring-0 [@media(pointer:fine)]:text-sm"
+				className="block w-full resize-none border-0 bg-transparent px-3 py-1 text-base leading-6 text-ink caret-primary placeholder:text-neutral-dark outline-none focus-visible:outline-none [@media(pointer:fine)]:text-sm"
 			/>
 			{showError && (
 				<p
 					id={errorId}
 					role="alert"
-					className="m-0 px-2 py-1 text-tiny text-error"
+					className="m-0 px-2 py-1 text-sm leading-5 text-error"
 				>
 					Enter a label before saving.
 				</p>

@@ -378,6 +378,23 @@ test("capture, label annotation, and restore after refresh", async ({
 	const annotationShape = page.locator(
 		`.a9s-annotationlayer [data-id="${annotationId}"] rect.a9s-inner`,
 	);
+	const focusedControl = () =>
+		page.evaluate(() => {
+			const element = document.activeElement;
+			if (!(element instanceof HTMLElement)) return "none";
+			const label =
+				element.getAttribute("aria-label") ?? element.textContent ?? "";
+			return `${element.tagName}|${label.trim()}`;
+		});
+	await annotationRow.focus();
+	await page.keyboard.press("Tab");
+	await annotationRow.focus();
+	await annotationRow.press("Enter");
+	const annotationLabelInput = page.getByRole("textbox", {
+		name: "Annotation label",
+	});
+	await expect.poll(focusedControl).toBe("TEXTAREA|Crack near mounting hole");
+	await annotationLabelInput.press("Escape");
 	await annotationRow.focus();
 	const shapeXBeforeKeys = Number(await annotationShape.getAttribute("x"));
 	await annotationRow.press("ArrowRight");
@@ -395,8 +412,17 @@ test("capture, label annotation, and restore after refresh", async ({
 		page.getByText("Changes saved for this session.", { exact: true }),
 	).toBeVisible();
 
+	await page.keyboard.press("Control+r");
 	await page.reload();
+	expect(beforeUnloadDialogs).toEqual([]);
+	await expect(
+		page.getByRole("button", {
+			name: "Edit label for annotation 1: Crack near mounting hole",
+		}),
+	).toBeVisible();
+	await page.goto("/");
 	expect(beforeUnloadDialogs).toEqual(["beforeunload"]);
+	await page.goBack();
 	await expect(
 		page.getByRole("button", {
 			name: "Edit label for annotation 1: Crack near mounting hole",
@@ -429,6 +455,29 @@ test("capture, label annotation, and restore after refresh", async ({
 	await expect(
 		page.getByText("Changes saved for this session.", { exact: true }),
 	).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 568 });
+	const inspector = page.getByRole("complementary", {
+		name: "Photo inspector",
+	});
+	await page.getByRole("button", { name: "Collapse annotations" }).click();
+	await inspector.hover();
+	await page.mouse.wheel(0, 800);
+	await expect
+		.poll(() => inspector.evaluate((element) => element.scrollTop))
+		.toBeGreaterThan(0);
+	const inspectorBounds = await inspector.boundingBox();
+	const stabilityBounds = await page
+		.getByText("Stability", { exact: true })
+		.boundingBox();
+	expect(inspectorBounds).not.toBeNull();
+	expect(stabilityBounds).not.toBeNull();
+	if (!inspectorBounds || !stabilityBounds) {
+		throw new Error("Photo details are not measurable on the short viewport");
+	}
+	expect(stabilityBounds.y).toBeGreaterThanOrEqual(inspectorBounds.y);
+	expect(stabilityBounds.y + stabilityBounds.height).toBeLessThanOrEqual(
+		inspectorBounds.y + inspectorBounds.height,
+	);
 	await page.reload();
 	expect(beforeUnloadDialogs).toEqual(["beforeunload"]);
 	expect(runtimeErrors).toEqual([]);

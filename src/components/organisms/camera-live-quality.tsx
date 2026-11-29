@@ -163,7 +163,7 @@ const LiveQualityIndicator = ({
 				<dl className="grid w-full grid-cols-3 gap-2 text-sm leading-5">
 					{checks.map(({ label, status, value }) => (
 						<div key={label} className="min-w-0 text-center">
-							<dt className="text-xs text-surface/70">{label}</dt>
+							<dt className="text-sm text-surface/80">{label}</dt>
 							<dd className={`m-0 font-semibold ${liveTones[status]}`}>
 								{status === QUALITY_STATUS.unknown && !quality.unavailable ? (
 									<span
@@ -222,13 +222,14 @@ const getSummaryPresentation = (
 	return {
 		sectionClass: isOverlay
 			? "pointer-events-none absolute left-1/2 top-3 z-10 w-[calc(100%_-_1.5rem)] max-w-[30rem] -translate-x-1/2 rounded-xl border border-surface/20 bg-secondary/80 p-2.5 text-left text-surface shadow-lg backdrop-blur-sm"
-			: "min-w-0 shrink-0 border-b border-border/60 p-4",
+			: "min-w-0 shrink-0 border-b border-border/60 px-4 pb-4",
 		heading: isOverlay
 			? `Photo quality · ${photoQualityLabels[status]}`
 			: "Photo details",
 		headingClass: isOverlay ? "text-surface" : "sr-only",
 		labelClass: isOverlay ? "text-surface/70" : "text-neutral-dark",
 		metrics: isOverlay ? metrics.slice(1) : metrics,
+		metricGridClass: isOverlay ? "grid-cols-3" : "grid-cols-2",
 		valueTones: isOverlay ? liveTones : tones,
 		adviceTone: adviceTones[isOverlay ? "overlay" : "panel"][status],
 	};
@@ -299,14 +300,16 @@ export const CapturedPhotoSummary = ({
 			>
 				{isAnalyzing ? "Checking captured photo…" : presentation.heading}
 			</h2>
-			<dl className="m-0 mt-3 grid grid-cols-3 gap-x-3 gap-y-3">
+			<dl
+				className={`m-0 mt-3 grid ${presentation.metricGridClass} gap-x-3 gap-y-3`}
+			>
 				{presentation.metrics.map(({ label, value, status }) => (
 					<div key={label} className="min-w-0">
-						<dt className={`text-tiny leading-4 ${presentation.labelClass}`}>
+						<dt className={`text-sm leading-5 ${presentation.labelClass}`}>
 							{label}
 						</dt>
 						<dd
-							className={`m-0 mt-0.5 break-words text-tiny font-semibold leading-4 tabular-nums ${presentation.valueTones[status]}`}
+							className={`m-0 mt-0.5 break-words text-sm font-semibold leading-5 tabular-nums ${presentation.valueTones[status]}`}
 						>
 							{value}
 						</dd>
@@ -315,7 +318,7 @@ export const CapturedPhotoSummary = ({
 			</dl>
 			<p
 				role={isAnalyzing || assessment.advice ? "status" : undefined}
-				className={`m-0 mt-3 text-tiny leading-4 ${presentation.adviceTone}`}
+				className={`m-0 mt-3 text-sm leading-5 ${presentation.adviceTone}`}
 			>
 				{isAnalyzing
 					? "Checking sharpness and lighting on the captured photo."
