@@ -1,59 +1,42 @@
 # Image capture
 
-Code: `src/hooks/use-camera.ts` (state and orchestration), `src/lib/camera/camera-stream.ts` (acquisition and teardown), `src/lib/camera/capture-photo.ts` (native still capture, canvas fallback, JPEG encoding), `src/lib/camera/camera-torch.ts` (torch capabilities and constraints), `src/lib/worker/photo-encode.ts`.
+**Implementation:** `src/hooks/use-camera.ts` manages capture state. `src/lib/camera/camera-stream.ts` acquires and releases the stream; `src/lib/camera/capture-photo.ts` captures and encodes photos; `src/lib/camera/camera-torch.ts` handles torch support. JPEG encoding lives in `src/lib/worker/photo-encode.ts`.
 
-## What we do
+## Capture flow
 
-1. Ask the browser for the camera (back camera preferred) with an ideal size of 3840 × 2160 and `resizeMode: none`. Keep the browser-selected mode; do not renegotiate the live track.
-2. Show a live preview.
-3. On **Capture**, try a real still photo with `ImageCapture.takePhoto()`. Request the advertised maximum width/height pair once; if the browser rejects that pair, use its default still-photo mode. Never guess a smaller aspect ratio: a guessed 16:9 setting cropped height from 4:3 cameras.
-4. Decode the photo with EXIF rotation applied (`imageOrientation: "from-image"`) to learn its real width and height, and keep the camera's own JPEG bytes. The saved file is the camera's original, not a re-encoded copy. The decoded bitmap is reused for quality analysis and then closed.
-5. Stop the camera and show the photo. The user can retake or continue to annotate.
+1. Request the back camera when available, preferring 3840 × 2160 with `resizeMode: none`. Keep the mode the browser selects; do not renegotiate the live stream.
+2. Show the preview. Capture is available once the video has a frame.
+3. On **Capture**, try `ImageCapture.takePhoto()`. Request the advertised maximum width and height once. If the camera rejects that pair, retry with its default still-photo settings.
+4. Decode the returned JPEG with EXIF orientation applied to read its actual dimensions. Keep the original JPEG bytes; reuse the decoded bitmap for photo-quality checks, then close it.
+5. Stop the camera and show the photo. The user can retake it or continue to annotation.
 
-## Reaching the highest practical resolution
+## Resolution
 
-Objective: capture the highest practical image resolution supported by the device and browser.
+The browser reports independent ranges for still-photo width and height; their maximum values may not form a valid camera mode. Annotarama requests that pair once, then lets the camera choose its default still mode if the request fails. It does not guess other aspect ratios, which could crop the image. The dimensions shown in review come from the decoded photo, not the requested settings.
 
-What the browser gives us: `ImageCapture.getPhotoCapabilities()` reports `imageWidth` and `imageHeight` as two independent ranges. A camera can accept 4032 wide and 3024 tall separately while rejecting that exact pair. So no single number is "the maximum", and `{ width.max, height.max }` is not proof that pair exists as a native mode.
+A native still can have more detail than the live stream, but browsers do not expose every supported camera mode. We report what the camera actually returns rather than claim its sensor maximum. If native still capture is unavailable, the canvas fallback is limited to the negotiated preview resolution.
 
-We request `imageWidth.max` × `imageHeight.max` once. Those independent maxima may not form a valid pair; if rejected, default `takePhoto()` lets the camera choose its native mode. Do not try guessed 4:3, 16:9, or half-size pairs: an accepted guessed ratio can crop sensor content. The returned photo is decoded with EXIF orientation applied, and its actual dimensions are stored and shown.
-
-### Why favor native still capture
-
-This is the best effort toward the objective: the highest practical image resolution supported by the device and browser. A native still can exceed the negotiated video-stream resolution, and we keep the camera's returned JPEG without resizing or re-encoding it. The browser does not expose a complete list of valid still modes, so we cannot promise the sensor's theoretical maximum; we report the actual dimensions returned.
-
-Capturing the live preview instead would preserve its exact frame but cap resolution at the negotiated video stream. We favor native still resolution over exact preview matching. On narrow layouts, the live `<video>` uses `object-fit: cover` and may visually crop edges to fill the viewfinder; desktop uses `object-fit: contain`. This CSS crop is display-only: captured-photo review uses `object-fit: contain` and shows the full decoded photo. Native stills can independently use a different aspect ratio or field of view, so the actual photo may include more or less scene than the preview. Users can inspect the still before continuing to annotation.
+On narrow screens, `object-fit: cover` may crop the live preview to fill the viewfinder. This is display-only. Photo review uses `object-fit: contain` and shows the full image. A native still may also show a wider or narrower scene than the preview; users can review it before annotating.
 
 ## File size
 
-At the same resolution our photo can be larger than the phone's own camera app produced: for example 7.5 MB here against 4.7 MB from the stock camera at the same pose and size.
+The browser controls the JPEG quality of native still photos. In one comparison, a phone's photo was 7.5 MB versus 4.7 MB from its built-in camera app at the same resolution. Larger files do not necessarily mean more detail; camera apps use their own compression settings.
 
-That difference is encoding, not detail. The browser returns the still photo already encoded, and `takePhoto()` settings only accept width, height, fill light and red-eye — there is no quality or compression control. Chrome encodes the returned JPEG close to maximum quality with full chroma, while camera apps use their own tuned compression settings. Same pixels, more bytes.
+Annotarama keeps the camera's original JPEG rather than resizing and encoding it again. This avoids another lossy conversion and preserves the requested capture quality. Photos stay in local drafts, are not uploaded, and expire after 30 days. The quality check warns only on files smaller than 100 KB; a large file is not treated as proof of quality.
 
-We keep the browser's file unchanged. Re-encoding it on a canvas would make it smaller, but the photo would no longer be the camera's output: it would be decoded, resampled through canvas, and encoded again, losing a little quality every time. The assignment asks for high-quality capture, and its quality indicator wants resolution and file size to be shown, not minimised, so we keep the file the camera produced and show its real size.
+If storage becomes a problem, a single high-quality off-thread re-encode (0.92–0.95) is an option. It would trade some image fidelity for smaller files; the app does not do this today.
 
-The cost is storage and transfer size, not visible quality. It stays acceptable because photos live in a local draft store that is cleaned up after 30 days, and nothing is uploaded. If storage ever became a constraint, the safe lever is a single off-thread re-encode at a high quality (0.92–0.95), not dropping resolution.
+## Fallback and limits
 
-Our quality thresholds do not punish this: resolution and byte-size checks only warn when a photo is too *small* (under 100 KB suggests a thumbnail, not a photo).
+If `ImageCapture` is missing or fails, capture the current preview frame to a canvas and encode it as JPEG. This works on more browsers, but its resolution cannot exceed the preview. On Safari, the app waits about one second for video to settle before drawing; without that wait, WebKit can return a stale or blank frame.
 
-## Trade-offs
+Encoding uses a web worker when `OffscreenCanvas` is available; otherwise it runs on the main thread. If the browser blocks canvas access or encoding, capture fails with a visible message and leaves the preview available.
 
-- Nothing here renegotiates the running video track. Renegotiation was the suspected cause of the earlier front-camera stall, so the still-photo request does not restart the preview. A rejected maximum pair adds one camera round trip; native capture latency still depends on the device.
-- Browsers without a usable `ImageCapture.takePhoto()` cannot be pushed past the preview resolution they negotiated. The 3840 × 2160 ideal in step 1 is only a preference there, so we do not claim device maximum on that path.
-- iOS Safari is the main such browser: its `ImageCapture` blob path fails, so photos there stay at the preview resolution.
-- Keeping the camera's original JPEG means no quality loss and no main-thread encode, at the cost of larger files and no control over compression quality.
+Still-photo capture can take longer than a preview frame and may show a different field of view. A rejected maximum-size request adds another camera call. iOS Safari currently uses the preview fallback because its native still-photo blob path fails.
 
-## Fallback
+## Other behavior
 
-If `ImageCapture` is missing, or the still-photo path fails, we draw the current preview frame onto a canvas and encode that instead. It works in more browsers but can be lower resolution than a still photo. Safari waits about one second after priming video-to-canvas before drawing; WebKit can otherwise return a stale or blank canvas image.
-
-If the browser blocks canvas reading or encoding, the user sees an error message and stays on the live preview.
-
-## Other behaviour
-
-- JPEG encoding runs in a web worker when `OffscreenCanvas` is available. If it is not, or the worker fails, encoding runs on the main thread.
-- Capture is refused until the preview has a real frame size ("Wait for the camera preview").
-- If the camera is stopped by the system (the track ends, e.g. app in background or a call), we release the stream, ignore any in-flight capture result, and show "The camera was interrupted. Start it again to continue."
-- Errors are mapped to plain messages: permission denied, no camera, camera busy, unsupported settings, unsupported browser. Startup errors stay visible next to retry instead of vanishing with a toast.
-- Camera switching cycles through the video inputs and shows only if more than one exists. The torch button shows only if the camera reports torch support. It shows pending immediately, confirms on/off only from `getSettings().torch`, and reports unknown when the browser omits that setting; a resolved constraint alone is not proof the light changed.
-- Saved width and height are the pixel size of the decoded photo, not the size we asked for.
+- If the camera track ends, release the stream, ignore any capture result still in flight, and show “The camera was interrupted. Start it again to continue.”
+- Camera errors have plain-language recovery messages for denied permission, missing or busy cameras, unsupported settings, and unsupported browsers.
+- Camera switching appears only when more than one video input is available. Torch appears only when reported as supported; its state follows the camera's reported torch setting.
+- Saved width and height describe the decoded photo, not the requested size.
