@@ -4,24 +4,24 @@ Implementation: `src/lib/camera/quality.ts`, `src/lib/camera/live-quality-sample
 
 ## Purpose and design
 
-The assessment is advisory, not a camera measurement or a guarantee that an image is usable. Capture stays enabled at every rating; users decide whether to retake. Live preview and saved-photo checks answer different questions, so their results are not interchangeable:
+Quality checks are guidance, not a guarantee that a photo is usable. Capture remains available at every rating; users decide whether to retake. Preview and saved-photo checks measure different things:
 
 - **Live preview** estimates sharpness (labeled “Focus” in the UI), lighting, and scene movement while the user frames the shot.
-- **Saved photo** checks resolution and file size, then remeasures sharpness (labeled “Sharpness”) and lighting on the captured still. It is the same sharpness metric applied to a different image sample, not a separate focus check. Still-photo stability comes from the last live reading because a still image has no motion history.
+- **Saved photo** checks resolution and file size, then remeasures sharpness (labeled “Sharpness”) and lighting on the captured still. It is the same sharpness metric applied to a different image sample, not a separate focus check. The result carries over the latest live stability reading, but stability does not affect the saved-photo overall rating.
 
-Image pixels are converted to grayscale for analysis. Live lighting and motion use a whole-frame sample resized to 320 px on its longest side; live sharpness uses a centered crop of up to 512 × 512 pixels from the active video stream. Saved-photo sharpness uses the corresponding crop from decoded image pixels. Downscaling can hide softness, so sharpness is not measured from the 320 px whole-frame sample. These are inexpensive heuristics, not semantic image understanding.
+Analysis uses grayscale pixels. Lighting and motion use a whole-frame sample scaled to 320 px on its longest side. Sharpness uses a centered crop up to 512 × 512 px, so downscaling does not hide fine detail. Saved-photo sharpness uses the same crop on the decoded image.
 
 ## Why these metrics fit the annotation workflow
 
-The checks are first-pass guidance for deciding whether to capture or retake before drawing boxes. They do not determine whether a particular defect is visible, and they do not replace inspecting the photo at the place the user plans to annotate.
+The checks help users decide whether to capture or retake before drawing. They cannot tell whether a specific defect is visible; inspect the area you plan to annotate.
 
-- **Sharpness (shown as “Focus” in the live UI): one metric, not two.** Variance of a Laplacian is a low-cost proxy for edge detail: sharper edges generally make small features easier to distinguish and box. The app has no direct, cross-browser measurement of autofocus success or whether the intended subject is in focus. “Focus” and “Sharpness” are UI labels for the same `focus` status, not separate checks, so the score is counted once. A centered crop bounds the work and avoids downscaling away detail, but can miss softness outside the center or at the actual annotation target.
-- **Lighting:** mean brightness catches broad under- or overexposure; dark/bright pixel fractions catch clipped shadows or highlights that an average can hide. Whole-frame sampling is a cheap exposure overview, but can miss a poorly lit local area where the user intends to annotate.
-- **Stability:** consecutive preview frames detect scene change while the user can still wait before capture, which may help avoid a moving, blurred shot. It is not a photo-detail metric: it measures visual change, not camera shake, and a moving subject can trigger it when the camera is steady. It is shown as capture guidance; saved-photo overall quality does not include stability.
-- **Resolution:** decoded pixel count is a device-independent estimate of available detail and supports the high-resolution capture objective. It cannot establish that the image is sharp or that its pixels show the relevant feature.
-- **File size:** an unusually small file can flag a thumbnail or unexpectedly low-detail image. Byte count varies with scene content and browser encoding, so it is only a weak warning—not a positive quality score or proof of annotation suitability.
+- **Sharpness:** Variance of a Laplacian estimates edge detail; it does not detect autofocus or confirm the intended subject is in focus. The live UI calls it “Focus” and the saved-photo UI calls it “Sharpness,” but both use the same metric. A centered crop can miss blur elsewhere in the image.
+- **Lighting:** Mean brightness catches broad under- or overexposure. Dark and bright pixel counts catch clipped areas an average can hide, but checks may miss local shadows or glare.
+- **Stability:** Consecutive preview frames show scene changes before capture. This is not a camera-shake measurement; a moving subject can trigger it while the camera is steady. Saved-photo quality does not include stability.
+- **Resolution:** Pixel count estimates available detail. It does not show whether the image is sharp or captures the feature of interest.
+- **File size:** A very small file may be a thumbnail. Size also depends on scene detail and browser encoding, so a large file is not evidence of quality.
 
-Thresholds are explicit, easy to inspect, and currently heuristic. The project has no representative device/image dataset to justify universal cutoffs; these values are initial decision boundaries to surface likely issues, not calibrated pass/fail standards.
+Thresholds are starting points, not calibrated pass/fail standards. There is no representative device and image dataset to establish universal cutoffs.
 
 ## Metrics and thresholds
 
@@ -33,9 +33,9 @@ Thresholds are explicit, easy to inspect, and currently heuristic. The project h
 | Resolution | `width × height / 1,000,000` megapixels from decoded photo dimensions. | At least 2 MP | 1 to under 2 MP | Under 1 MP |
 | File size | Original photo byte count. | At least 100,000 bytes | Under 100,000 bytes | No poor rating |
 
-Focus uses the same provisional thresholds for live and saved-photo checks: Laplacian variance above 250 is Good, 25–250 is Warning, and below 25 is Poor. These lower thresholds avoid treating ordinary clean object contours as blurry just because they lack text-like edge density; they remain uncalibrated. Live sharpness is measured on up to 512 × 512 pixels from the video stream; saved-photo sharpness uses up to 512 × 512 decoded image pixels. Equal thresholds do not make scores directly comparable because stream and still-photo resolution and processing can differ. Thresholds remain uncalibrated heuristics.
+Sharpness uses the same provisional thresholds on preview and saved photos: Good above 250, Warning from 25 to 250, Poor below 25. They favor ordinary object edges over text-like detail, but still need calibration. Preview and still images can score differently because their resolution and processing differ.
 
-Lighting severity checks the Poor conditions first. The dark/bright direction is based on the Warning cutoffs: both directions means **Mixed**. File size is only a small-file warning; a larger file is not evidence of better image quality.
+Lighting checks Poor limits before Warning limits. If both dark and bright pixels cross their warning thresholds, direction is **Mixed**. File size only warns when it is small.
 
 ## Live preview behavior
 
@@ -55,6 +55,6 @@ Lighting severity checks the Poor conditions first. The dark/bright direction is
 
 ## Limits and calibration
 
-Thresholds are experimental heuristics, not universal standards. They need calibration against representative devices, camera pipelines, lighting, and real manufacturing scenes. Plain surfaces can look blurry to a Laplacian metric; texture or noise can look sharp. Brightness averages can hide local glare or shadows. Stability can flag a changing subject even when the camera is steady. File size varies with scene detail and browser JPEG encoding, so it is only a weak thumbnail warning.
+The thresholds still need testing on real devices and manufacturing scenes. Plain surfaces may look blurry; texture or noise may look sharp. Brightness averages can miss glare or shadows, and a moving subject can trigger a stability warning. File size is only a weak thumbnail check.
 
 Related: [Technology choices](technology-choices.md).
